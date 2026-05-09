@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A股资金流向视频生成器</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Noto Sans SC',sans-serif; background:#f6f3ef; color:#2d2926; min-height:100vh; }
+.container { max-width:1200px; margin:0 auto; padding:24px 16px; }
+
+/* header */
+.header { text-align:center; margin-bottom:8px; padding-bottom:16px; border-bottom:1px solid #ece7e1; }
+.header h1 { font-size:22px; font-weight:700; color:#3a3530; letter-spacing:-0.3px; } .header h1 span { color:#8ea4b0; }
+.header .sub { font-size:12px; color:#a5a09a; margin-top:4px; }
+
+/* nav tabs */
+.nav { display:flex; justify-content:center; gap:6px; margin:6px 0 28px; padding:0; flex-wrap:wrap; }
+.nav a { padding:10px 26px; text-decoration:none; color:#8a8580; font-size:15px; font-weight:500; border-radius:10px; transition:all .2s; cursor:pointer; background:transparent; }
+.nav a:hover { background:#ece7e1; color:#5a5550; }
+.nav a.active { background:#8ea4b0; color:#fff; font-weight:600; box-shadow:0 2px 8px rgba(142,164,176,0.3); }
+
+/* cards */
+.card { background:#ffffff; border:1px solid #e8e2da; border-radius:14px; padding:20px; margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,0.04); }
+.card h2 { font-size:16px; font-weight:600; margin-bottom:16px; color:#3a3530; }
+.card h3 { font-size:14px; font-weight:500; margin-bottom:8px; color:#8a8580; }
+
+/* tabs within card */
+.tab-bar { display:flex; gap:4px; margin-bottom:16px; flex-wrap:wrap; }
+.tab-btn { padding:6px 14px; border-radius:8px; cursor:pointer; font-size:13px; background:#f0ece7; color:#8a8580; border:1px solid transparent; transition:all .15s; }
+.tab-btn:hover { border-color:#d5cec6; }
+.tab-btn.active { background:#ffffff; color:#8ea4b0; border-color:#8ea4b0; box-shadow:0 1px 3px rgba(0,0,0,0.04); }
+
+/* forms */
+.form-row { display:flex; gap:16px; flex-wrap:wrap; align-items:end; }
+.form-group { display:flex; flex-direction:column; gap:6px; }
+.form-group label { font-size:12px; color:#8a8580; font-weight:500; letter-spacing:.3px; }
+input, select, textarea { background:#faf8f6; border:1px solid #ddd7d0; color:#2d2926; padding:8px 12px; border-radius:8px; font-size:14px; outline:none; transition:border .15s; }
+input:focus, select:focus, textarea:focus { border-color:#8ea4b0; box-shadow:0 0 0 2px rgba(142,164,176,0.12); }
+textarea { font-family:inherit; resize:vertical; min-height:60px; }
+
+/* buttons */
+.btn { padding:8px 20px; border:none; border-radius:8px; font-size:14px; font-weight:500; cursor:pointer; transition:all .15s; display:inline-flex; align-items:center; gap:6px; }
+.btn:disabled { opacity:.35; cursor:not-allowed; }
+.btn-sm { padding:5px 12px; border:none; border-radius:6px; font-size:12px; font-weight:500; cursor:pointer; transition:all .15s; display:inline-flex; align-items:center; gap:4px; background:#f0ece7; color:#5a5550; border:1px solid #e0dad3; }
+.btn-sm:hover { border-color:#8ea4b0; background:#ece7e1; }
+.btn-primary { background:#8ea4b0; color:#fff; }
+.btn-primary:hover:not(:disabled) { background:#7a92a0; }
+.btn-secondary { background:#f0ece7; color:#3a3530; border:1px solid #e0dad3; }
+.btn-secondary:hover:not(:disabled) { border-color:#8ea4b0; background:#ece7e1; }
+.btn-danger { background:#d4a0a0; color:#fff; }
+.btn-danger:hover:not(:disabled) { background:#c48a8a; }
+
+/* date input */
+.date-input { padding:8px 12px; border-radius:8px; font-size:14px; font-family:inherit; background:#faf8f6; border:1px solid #ddd7d0; color:#2d2926; outline:none; transition:border .15s; width:150px; min-height:36px; }
+.date-input:focus { border-color:#8ea4b0; box-shadow:0 0 0 2px rgba(142,164,176,0.12); }
+.date-input::-webkit-calendar-picker-indicator { opacity:0.5; padding:4px; cursor:pointer; border-radius:4px; transition:opacity .15s; }
+.date-input::-webkit-calendar-picker-indicator:hover { opacity:0.9; }
+
+/* status bar */
+#status { display:none; padding:12px 16px; border-radius:10px; margin-top:12px; font-size:14px; }
+#status.running { display:block; background:#f0f4f0; border:1px solid #8ea4b0; color:#5a7a6a; }
+#status.done { display:block; background:#f0f7f4; border:1px solid #8ea4b0; color:#3a3530; }
+#status.error { display:block; background:#faf0ee; border:1px solid #d4a0a0; color:#b07070; }
+#progress { font-size:13px; color:#8a8580; margin-top:8px; }
+
+/* table */
+.table-wrap { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th, td { text-align:left; padding:8px 10px; border-bottom:1px solid #ece7e1; white-space:nowrap; }
+th { color:#8a8580; font-weight:500; font-size:12px; letter-spacing:.3px; }
+tr:hover td { background:#f6f3ef; }
+/* toggle */
+.toggle { position:relative; display:inline-block; width:44px; height:24px; cursor:pointer; }
+.toggle input { display:none; }
+.toggle-slider { position:absolute; inset:0; background:#ddd7d0; border-radius:12px; transition:.2s; }
+.toggle-slider::before { content:''; position:absolute; height:18px; width:18px; left:3px; bottom:3px; background:#fff; border-radius:50%; transition:.2s; box-shadow:0 1px 2px rgba(0,0,0,0.08); }
+.toggle input:checked + .toggle-slider { background:#8ea4b0; }
+.toggle input:checked + .toggle-slider::before { transform:translateX(20px); background:#fff; }
+
+.tag { display:inline-block; padding:1px 6px; border-radius:4px; font-size:11px; margin:1px; }
+.tag-video { background:#f0ece7; color:#7a92a0; border:1px solid #e0dad3; }
+.tag-green { color:#7a9a8a; } .tag-red { color:#c48a8a; }
+
+/* page panels */
+.page { display:none; }
+.page.active { display:block; }
+
+/* video grid */
+.video-grid { display:flex; gap:20px; flex-wrap:wrap; }
+.video-card { background:#faf8f6; border:1px solid #e8e2da; border-radius:12px; padding:12px; width:320px; }
+.video-card video { width:100%; border-radius:8px; display:block; background:#ece7e1; }
+.video-card .vlabel { font-size:13px; font-weight:600; margin:8px 0 4px; color:#3a3530; }
+.video-card .vmeta { font-size:12px; color:#8a8580; }
+
+/* copy preview */
+.copy-preview { background:#faf8f6; border-radius:10px; padding:16px; white-space:pre-wrap; font-size:13px; line-height:1.8; color:#4a4540; font-family:inherit; border:1px solid #ece7e1; margin-top:8px; max-height:400px; overflow-y:auto; }
+.btn-icon { padding:4px 10px; border-radius:6px; cursor:pointer; font-size:12px; background:#f0ece7; color:#8a8580; border:1px solid #e0dad3; transition:all .15s; display:inline-flex; align-items:center; gap:4px; }
+.btn-icon:hover { border-color:#8ea4b0; color:#5a5550; }
+.btn-icon:disabled { opacity:.35; cursor:not-allowed; }
+.copy-section { margin-top:16px; padding-top:16px; border-top:1px solid #ece7e1; }
+
+/* spinner */
+.spinner { display:inline-block; width:14px; height:14px; border:2px solid #e0dad3; border-top-color:#8ea4b0; border-radius:50%; animation:spin .6s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* date list */
+.date-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px; margin-top:8px; }
+.date-item { background:#ffffff; border:1px solid #e8e2da; border-radius:10px; padding:12px; cursor:pointer; transition:all .15s; text-align:center; }
+.date-item:hover { border-color:#8ea4b0; box-shadow:0 1px 4px rgba(0,0,0,0.04); }
+.date-item .d { font-size:15px; font-weight:600; color:#3a3530; }
+.date-item .m { font-size:11px; color:#8a8580; margin-top:4px; }
+.date-item.selected { border-color:#8ea4b0; background:#f6f3ef; }
+
+@media(max-width:600px) { .form-row { flex-direction:column; } .video-card { width:100%; } }
+</style>
+</head>
+<body>
+<div class="container">
+
+<div class="header">
+  <h1>📊 <span>A股</span>资金流向视频生成器</h1>
+  <div class="sub">板块资金监控 · 智能视频生成 · 一键发布</div>
+</div>
+
+<div class="nav">
+  <a class="active" onclick="switchPage('data',this)">📋 数据</a>
+  <a onclick="switchPage('generate',this)">🎬 生成</a>
+  <a onclick="switchPage('preview',this)">👁 预览</a>
+  <a onclick="switchPage('config',this)">⚙ 配置</a>
+  <a onclick="switchPage('scheduler',this)">⏰ 定时</a>
+</div>
+
+<!-- ============ PAGE: DATA ============ -->
+<div id="page-data" class="page active">
+
+  <div class="card">
+    <h2>拉取数据</h2>
+    <div class="form-row" style="align-items:center">
+      <div class="form-group">
+        <label>日期</label>
+        <div style="display:flex;align-items:center;gap:6px">
+          <input type="date" id="fetchDate" class="date-input">
+          <button class="btn btn-sm" onclick="document.getElementById('fetchDate').value=new Date().toISOString().slice(0,10);document.getElementById('fetchDate').dispatchEvent(new Event('change'))" title="设为今天">今天</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>来源</label>
+        <input type="text" id="fetchSource" disabled style="width:110px">
+      </div>
+      <div class="form-group" style="align-self:center">
+        <label>&nbsp;</label>
+        <div style="display:flex;align-items:center;gap:10px">
+          <button class="btn btn-primary" onclick="fetchData()">⬇ 拉取</button>
+          <label style="display:flex;align-items:center;gap:5px;font-size:13px;color:#8a8580;cursor:pointer;user-select:none">
+            <input type="checkbox" id="fetchForce" style="width:auto;accent-color:#8ea4b0;transform:scale(1.1)"> 强制刷新
+          </label>
+        </div>
+      </div>
+    </div>
+    <div id="fetchStatus" style="margin-top:8px;font-size:13px;color:#8892a4"></div>
+    <div id="fetchLog" style="margin-top:8px;background:#faf8f6;border:1px solid #ece7e1;border-radius:8px;padding:10px 12px;max-height:180px;overflow-y:auto;font-size:12px;line-height:1.7;color:#6a6560;display:none"></div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <h2>板块数据</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span id="sectorStats" style="font-size:13px;color:#8892a4"></span>
+        <input type="text" id="sectorFilter" placeholder="搜索板块..." style="width:140px;padding:6px 10px;font-size:13px" oninput="filterSectors()">
+      </div>
+    </div>
+    <div class="table-wrap" style="margin-top:12px">
+      <table>
+        <thead><tr><th>板块</th><th>主力净流入(亿)</th><th>趋势</th><th>来源</th></tr></thead>
+        <tbody id="sectorTable"><tr><td colspan="4" style="text-align:center;color:#8892a4">请先拉取数据</td></tr></tbody>
+      </table>
+    </div>
+    <div id="dataInfo" style="margin-top:8px;font-size:12px;color:#8892a4"></div>
+  </div>
+
+  <div class="card">
+    <h2>已有数据日期</h2>
+    <div id="dateList" class="date-grid"></div>
+  </div>
+</div>
+
+<!-- ============ PAGE: GENERATE ============ -->
+<div id="page-generate" class="page">
+
+  <div class="card">
+    <h2>生成配置</h2>
+    <div class="form-row">
+      <div class="form-group">
+        <label>日期</label>
+        <select id="genDate" style="min-width:130px" onchange="_lastGenDate=this.value"></select>
+      </div>
+      <div class="form-group">
+        <label>文案模式</label>
+        <select id="genCopyMode" style="min-width:100px">
+          <option value="template">模板文案</option>
+          <option value="ai">AI文案</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>&nbsp;</label>
+        <button class="btn btn-primary" id="genBtn" onclick="generateVideo()">🚀 生成</button>
+      </div>
+    </div>
+
+    <div style="margin-top:16px;padding-top:16px;border-top:1px solid #ece7e1">
+      <h3 style="font-size:13px;color:#8a8580;margin-bottom:12px;font-weight:500">🎬 视频参数</h3>
+      <div class="form-row">
+        <div class="form-group">
+          <label>帧率 (fps)</label>
+          <input type="number" id="genFps" value="30" min="1" max="60" style="width:100px" onblur="clampInput(this)">
+        </div>
+        <div class="form-group">
+          <label>时长 (秒)</label>
+          <input type="number" id="genDuration" value="10" min="1" max="60" style="width:100px" onblur="clampInput(this)">
+        </div>
+        <div class="form-group">
+          <label>DPI (Dots/Inch)</label>
+          <input type="number" id="genDpi" value="100" min="50" max="300" step="50" style="width:100px" onblur="clampInput(this)">
+        </div>
+      </div>
+      <div class="form-row" style="margin-top:12px">
+        <div class="form-group">
+          <label>分辨率 宽 (px)</label>
+          <input type="number" id="genWidth" value="1080" min="480" max="4096" step="10" style="width:120px" onblur="clampInput(this)">
+        </div>
+        <div class="form-group">
+          <label>分辨率 高 (px)</label>
+          <input type="number" id="genHeight" value="1920" min="640" max="4096" step="10" style="width:120px" onblur="clampInput(this)">
+        </div>
+      </div>
+    </div>
+
+    <div id="status">
+      <div id="statusText"></div>
+      <div id="progress"></div>
+    </div>
+    <div id="genLog" style="margin-top:8px;background:#faf8f6;border:1px solid #ece7e1;border-radius:8px;padding:10px 12px;max-height:200px;overflow-y:auto;font-size:12px;line-height:1.7;color:#6a6560;display:none"></div>
+  </div>
+</div>
+
+<!-- ============ PAGE: PREVIEW ============ -->
+<div id="page-preview" class="page">
+
+  <div class="card">
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <h2 style="margin-bottom:0">视频预览</h2>
+      <select id="previewDate" style="min-width:130px" onchange="loadPreview()"></select>
+    </div>
+  </div>
+
+  <div id="previewContent">
+    <div style="text-align:center;color:#8892a4;padding:40px">选择一个日期查看生成结果</div>
+  </div>
+</div>
+
+<!-- ============ PAGE: CONFIG ============ -->
+<div id="page-config" class="page">
+
+  <div class="card">
+    <h2>API 配置</h2>
+    <div class="form-row">
+      <div class="form-group" style="flex:2">
+        <label>API Key (OpenAI 协议)</label>
+        <input type="password" id="cfgApiKey" placeholder="sk-..." style="width:100%">
+      </div>
+    </div>
+    <div class="form-row" style="margin-top:12px">
+      <div class="form-group" style="flex:1">
+        <label>接口地址</label>
+        <input type="text" id="cfgBaseUrl" value="https://api.openai.com/v1">
+      </div>
+      <div class="form-group" style="flex:1">
+        <label>模型</label>
+        <input type="text" id="cfgModel" value="gpt-4o-mini">
+      </div>
+    </div>
+    <div style="margin-top:16px">
+      <button class="btn btn-primary" onclick="saveConfig()">💾 保存配置</button>
+      <span id="cfgStatus" style="margin-left:12px;font-size:13px;color:#8892a4"></span>
+    </div>
+  </div>
+
+
+
+  <div class="card">
+    <h2>当前设置</h2>
+    <div id="configDisplay" style="font-size:13px;line-height:1.8;color:#8892a4"></div>
+  </div>
+</div>
+
+<!-- ============ PAGE: SCHEDULER ============ -->
+<div id="page-scheduler" class="page">
+
+  <div class="card">
+    <h2>⏰ 定时任务</h2>
+    <p style="font-size:13px;color:#8892a4;margin-bottom:16px">每天收盘后自动获取数据、生成视频和文案</p>
+    <div class="form-row">
+      <div class="form-group">
+        <label>自动执行</label>
+        <label class="toggle">
+          <input type="checkbox" id="schedEnabled" onchange="toggleScheduler()">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label>执行时间</label>
+        <input type="time" id="schedTime" value="15:05" style="width:130px" onchange="updateScheduler()">
+      </div>
+      <div class="form-group">
+        <label>&nbsp;</label>
+        <button class="btn btn-secondary" onclick="runSchedulerNow()" id="schedRunBtn">▶ 立即执行</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>执行状态</h2>
+    <div id="schedStatus" style="font-size:13px;line-height:2;color:#8892a4">
+      <div>状态：<span id="schedState">停止</span></div>
+      <div>上次执行：<span id="schedLastRun">—</span></div>
+      <div>上次结果：<span id="schedLastResult">—</span></div>
+      <div>下次执行：<span id="schedNextRun">—</span></div>
+    </div>
+  </div>
+</div>
+
+</div><!-- container -->
+
+<script>
+const API = '';
+let _lastDataDate = null;
+let _lastGenDate = null;
+const sessionLabelToKey = {
+  {% for sid, sc in sessions.items() %}
+    '{{ sc.title_suffix }}': '{{ sid }}',
+  {% endfor %}
+};
+
+// ── page routing ────────────────────────────────────────────────
+function switchPage(name, el) {
+  document.querySelectorAll('.nav a').forEach(a => a.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('page-' + name).classList.add('active');
+  if (name === 'data') refreshDateList();
+  if (name === 'generate') { refreshGenDateSelect(); loadGenVideoConfig(); }
+  if (name === 'preview') loadPreview();
+  if (name === 'scheduler') loadSchedulerStatus();
+}
+
+// ── helpers ──────────────────────────────────────────────────────
+function fmtNet(n) {
+  const v = typeof n === 'string' ? parseFloat(n) : n;
+  if (isNaN(v)) return '—';
+  return (v > 0 ? '+' : '') + v.toFixed(1) + '亿';
+}
+function trendInfo(n) {
+  const v = typeof n === 'string' ? parseFloat(n) : n;
+  return v > 0 ? '↑ 净流入' : '↓ 净流出';
+}
+function trendClass(n) {
+  return (typeof n === 'string' ? parseFloat(n) : n) > 0 ? 'tag-green' : 'tag-red';
+}
+function fmtSource(s) {
+  const m = { concept:'概念', industry:'行业', hist_concept:'历史', estimated:'估算', cache:'缓存', realtime:'实时', historical:'历史' };
+  return m[s] || s || '—';
+}
+
+// ── copy & AI optimize ──────────────────────────────────────────
+async function copyText(btn) {
+  const section = btn.closest('.copy-section');
+  if (!section) return;
+  const preview = section.querySelector('.copy-preview');
+  if (!preview) return;
+  try {
+    await navigator.clipboard.writeText(preview.textContent);
+    const orig = btn.innerHTML;
+    btn.innerHTML = '✅ 已复制';
+    btn.style.borderColor = '#00ff88';
+    setTimeout(() => { btn.innerHTML = orig; btn.style.borderColor = ''; }, 1500);
+  } catch(e) {
+    alert('复制失败: ' + e.message);
+  }
+}
+
+async function optimizeCopy(date, session, btn) {
+  btn.disabled = true;
+  const orig = btn.innerHTML;
+  btn.innerHTML = '⏳';
+  const key = sessionLabelToKey[session] || session;
+  try {
+    const res = await fetch('/api/optimize-copy', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({date, session: key})
+    });
+    const data = await res.json();
+    if (data.error) {
+      alert('AI优化失败: ' + data.error);
+      btn.innerHTML = orig;
+      btn.disabled = false;
+      return;
+    }
+    const aiSection = document.getElementById('ai-' + key);
+    if (aiSection) {
+      aiSection.textContent = data.text;
+    } else {
+      const curSection = btn.closest('.copy-section');
+      if (curSection) {
+        const wrap = document.createElement('div');
+        wrap.className = 'copy-section';
+        wrap.style.cssText = 'border-top:none;padding-top:0';
+        wrap.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;font-size:14px">🤖 AI文案</h3><button class="btn-icon" onclick="copyText(this)" title="复制文案">📋 复制</button></div><div class="copy-preview" id="ai-' + key + '"></div>';
+        curSection.parentNode.insertBefore(wrap, curSection.nextSibling);
+        wrap.querySelector('.copy-preview').textContent = data.text;
+      }
+    }
+    btn.innerHTML = '✅';
+    setTimeout(() => { btn.innerHTML = '🤖 AI优化'; btn.disabled = false; }, 1200);
+  } catch(e) {
+    alert('请求失败: ' + e.message);
+    btn.innerHTML = orig;
+    btn.disabled = false;
+  }
+}
+
+// ── fetch data ──────────────────────────────────────────────────
+async function fetchData() {
+  const date = document.getElementById('fetchDate').value;
+  if (!date) { alert('请选择日期'); return; }
+  const btn = event.target;
+  btn.disabled = true;
+  const status = document.getElementById('fetchStatus');
+  const logEl = document.getElementById('fetchLog');
+  status.textContent = '';
+  logEl.innerHTML = '';
+  logEl.style.display = 'block';
+
+  try {
+    const res = await fetch('/api/fetch', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({date, force: document.getElementById('fetchForce').checked})
+    });
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, {stream: true});
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const msg = JSON.parse(line);
+        if (msg.type === 'log') {
+          logEl.innerHTML += '<div>' + msg.text + '</div>';
+          logEl.scrollTop = logEl.scrollHeight;
+        } else if (msg.type === 'data') {
+          const data = JSON.parse(msg.text);
+          document.getElementById('fetchSource').value =
+            data.source === 'cache' ? '本地缓存' :
+            data.source === 'realtime' ? 'AKShare 实时' : 'AKShare 历史';
+          renderSectors(data.sectors);
+          status.textContent = '✅ 拉取成功';
+          refreshDateList();
+          refreshGenDateSelect();
+        } else if (msg.type === 'error') {
+          throw new Error(msg.text);
+        }
+      }
+    }
+  } catch(e) {
+    logEl.innerHTML += '<div style="color:#c48a8a">❌ ' + e.message + '</div>';
+    status.textContent = '❌ ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderSectors(sectors) {
+  const tbody = document.getElementById('sectorTable');
+  if (!sectors || !sectors.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#8892a4">无数据</td></tr>';
+    return;
+  }
+  tbody.innerHTML = sectors.map(s => `<tr>
+    <td><strong>${s.name}</strong></td>
+    <td class="${trendClass(s.net)}">${fmtNet(s.net)}</td>
+    <td class="${trendClass(s.net)}">${trendInfo(s.net)}</td>
+    <td style="color:#8a8580">${fmtSource(s.source)}</td>
+  </tr>`).join('');
+
+  const inflow = sectors.filter(s => parseFloat(s.net) > 0).length;
+  const outflow = sectors.length - inflow;
+  const total = sectors.reduce((a,s) => a + parseFloat(s.net), 0);
+  document.getElementById('sectorStats').textContent =
+    `${sectors.length}个板块  +${inflow}/-${outflow}  合计${fmtNet(total)}`;
+}
+
+function filterSectors() {
+  const q = document.getElementById('sectorFilter').value;
+  const rows = document.querySelectorAll('#sectorTable tr');
+  rows.forEach(r => {
+    r.style.display = q ? (r.cells[0].textContent.includes(q) ? '' : 'none') : '';
+  });
+}
+
+// ── date list ───────────────────────────────────────────────────
+async function refreshDateList() {
+  const res = await fetch('/api/dates');
+  const data = await res.json();
+  const grid = document.getElementById('dateList');
+  if (!data.dates.length) {
+    grid.innerHTML = '<div style="color:#8892a4;font-size:13px;padding:8px">暂无数据</div>';
+    return;
+  }
+  grid.innerHTML = data.dates.map(d => `
+    <div class="date-item${_lastDataDate === d.date ? ' selected' : ''}" onclick="selectDateItem(this,'${d.date}')">
+      <div class="d">${d.date}</div>
+      <div class="m">${d.sector_count}板块 · ${d.copy_count+d.ai_count}文案 · ${d.videos.length}视频</div>
+    </div>`).join('');
+}
+
+function selectDateItem(el, date) {
+  _lastDataDate = date;
+  document.querySelectorAll('.date-item').forEach(x => x.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('fetchDate').value = date;
+  // load data for this date
+  fetch('/api/data/' + date).then(r => r.json()).then(data => {
+    if (data.sectors && data.sectors.length) {
+      renderSectors(data.sectors);
+      document.getElementById('fetchSource').value = '本地缓存';
+      document.getElementById('fetchStatus').textContent = '📂 已缓存数据';
+    }
+  });
+}
+
+// ── generate ────────────────────────────────────────────────────
+async function refreshGenDateSelect() {
+  const res = await fetch('/api/dates');
+  const data = await res.json();
+  const sel = document.getElementById('genDate');
+  sel.innerHTML = data.dates.map(d => `<option value="${d.date}">${d.date}</option>`).join('');
+  if (_lastGenDate && [...sel.options].some(o => o.value === _lastGenDate)) sel.value = _lastGenDate;
+}
+
+// ── video param validation ─────────────────────────────────────
+function clampInput(el) {
+  const min = parseFloat(el.min);
+  const max = parseFloat(el.max);
+  let val = parseFloat(el.value);
+  if (isNaN(val)) el.value = min;
+  else el.value = Math.round(Math.max(min, Math.min(max, val)));
+}
+
+function validateVideoParams() {
+  const fields = [
+    { id:'genFps',     label:'帧率' },
+    { id:'genDuration', label:'时长' },
+    { id:'genDpi',     label:'DPI' },
+    { id:'genWidth',   label:'分辨率宽' },
+    { id:'genHeight',  label:'分辨率高' },
+  ];
+  for (const {id, label} of fields) {
+    const el = document.getElementById(id);
+    clampInput(el);
+    const v = parseFloat(el.value);
+    const min = parseFloat(el.min);
+    const max = parseFloat(el.max);
+    if (isNaN(v) || v < min || v > max) {
+      el.style.borderColor = '#d4a0a0';
+      el.focus();
+      alert(`${label} 超出有效范围 (${min}~${max})`);
+      return false;
+    }
+    el.style.borderColor = '';
+  }
+  return true;
+}
+
+async function loadGenVideoConfig() {
+  const res = await fetch('/api/config');
+  const cfg = await res.json();
+  const v = cfg.video || {};
+  for (const [id, key] of [['genFps','fps'],['genDuration','duration'],['genDpi','dpi'],['genWidth','width'],['genHeight','height']]) {
+    if (v[key] != null) document.getElementById(id).value = v[key];
+  }
+}
+
+async function generateVideo() {
+  const date = document.getElementById('genDate').value;
+  _lastGenDate = date;
+  const copyMode = document.getElementById('genCopyMode').value;
+  if (!date) { alert('请选择日期'); return; }
+  if (!validateVideoParams()) return;
+
+  // 读取本次生成的视频参数
+  const videoConfig = {
+    fps: parseInt(document.getElementById('genFps').value) || 30,
+    duration: parseInt(document.getElementById('genDuration').value) || 10,
+    dpi: parseInt(document.getElementById('genDpi').value) || 100,
+    width: parseInt(document.getElementById('genWidth').value) || 1080,
+    height: parseInt(document.getElementById('genHeight').value) || 1920,
+  };
+
+  const btn = document.getElementById('genBtn');
+  const status = document.getElementById('status');
+  const st = document.getElementById('statusText');
+  const pt = document.getElementById('progress');
+  const gl = document.getElementById('genLog');
+  btn.disabled = true;
+  status.className = 'running';
+  st.textContent = '⏳ 正在生成...';
+  pt.textContent = '';
+  gl.innerHTML = '';
+  gl.style.display = 'none';
+
+  try {
+    const res = await fetch('/api/generate', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({date, copy_mode: copyMode, video_config: videoConfig})
+    });
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, {stream:true});
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const msg = JSON.parse(line);
+        if (msg.type === 'log' || msg.type === 'progress') {
+          pt.textContent = msg.text;
+          gl.style.display = 'block';
+          gl.innerHTML += '<div>' + msg.text.replace(/</g, '&lt;') + '</div>';
+          gl.scrollTop = gl.scrollHeight;
+        }
+        if (msg.type === 'done') {
+          status.className = 'done';
+          st.textContent = '✅ ' + msg.text;
+          btn.disabled = false;
+          refreshDateList();
+          // Show "前往预览" button
+          try {
+            let copyHtml = '<div class="copy-section" style="margin-top:20px">';
+            copyHtml += '<div style="margin-top:12px"><button class="btn btn-secondary" onclick="document.getElementById(\'previewDate\').value=\'' + date + '\';switchPage(\'preview\',document.querySelectorAll(\'.nav a\')[2])">👁 前往预览</button></div>';
+            copyHtml += '</div>';
+            const prev = document.getElementById('genResult');
+            if (prev) prev.remove();
+            const wrap = document.createElement('div');
+            wrap.id = 'genResult';
+            wrap.innerHTML = copyHtml;
+            status.parentNode.insertBefore(wrap, status.nextSibling);
+          } catch(e) { /* non-critical */ }
+        } else if (msg.type === 'error') {
+          throw new Error(msg.text);
+        }
+      }
+    }
+  } catch(e) {
+    status.className = 'error';
+    st.textContent = '❌ ' + e.message;
+    btn.disabled = false;
+    gl.style.display = 'block';
+    gl.innerHTML += '<div style="color:#c0392b">❌ ' + e.message.replace(/</g, '&lt;') + '</div>';
+    gl.scrollTop = gl.scrollHeight;
+  }
+}
+
+// ── preview ─────────────────────────────────────────────────────
+async function loadPreview() {
+  const sel = document.getElementById('previewDate');
+  const date = sel.value;
+  if (!date) {
+    document.getElementById('previewContent').innerHTML =
+      '<div style="text-align:center;color:#8892a4;padding:40px">选择一个日期查看生成结果</div>';
+    return;
+  }
+
+  const res = await fetch('/api/files/' + date);
+  const data = await res.json();
+  const videos = data.videos || {};
+  const copy = data.copy || {};
+  const sessions = [...new Set([...Object.keys(videos), ...Object.keys(copy.template||{}), ...Object.keys(copy.ai||{})])];
+
+  if (!sessions.length) {
+    document.getElementById('previewContent').innerHTML =
+      '<div style="text-align:center;color:#8892a4;padding:40px">该日期暂无生成结果</div>';
+    return;
+  }
+
+  let html = '<div class="tab-bar">';
+  sessions.forEach((s,i) => {
+    html += `<div class="tab-btn ${i===0?'active':''}" onclick="switchPreviewTab(this,'${s}')">${s}</div>`;
+  });
+  html += '</div>';
+
+  sessions.forEach((s,i) => {
+    const v = videos[s];
+    const tpl = (copy.template||{})[s] || '';
+    const ai = (copy.ai||{})[s] || '';
+    html += `<div class="page-preview" id="preview-${s}" style="display:${i===0?'block':'none'}">`;
+    html += '<div style="display:flex;gap:20px;flex-wrap:wrap">';
+    if (v) {
+      html += `<div class="video-card"><video src="/output/${date}/${v}" controls></video>
+        <div class="vlabel">${s}</div>
+        <div class="vmeta">${date}</div></div>`;
+    }
+    html += '<div style="flex:1;min-width:280px">';
+    const sk = sessionLabelToKey[s] || s;
+    if (tpl) html += `<div class="copy-section" style="border-top:none;padding-top:0">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <h3 style="margin:0;font-size:14px">📝 模板文案</h3>
+        <button class="btn-icon" onclick="copyText(this)" title="复制文案">📋 复制</button>
+        <button class="btn-icon" onclick="optimizeCopy('${date}','${sk}',this)" title="AI优化文案">🤖 AI优化</button>
+      </div>
+      <div class="copy-preview">${tpl}</div>
+    </div>`;
+    if (ai) html += `<div class="copy-section" style="border-top:none;padding-top:0">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <h3 style="margin:0;font-size:14px">🤖 AI文案</h3>
+        <button class="btn-icon" onclick="copyText(this)" title="复制文案">📋 复制</button>
+      </div>
+      <div class="copy-preview" id="ai-${sk}">${ai}</div>
+    </div>`;
+    if (!tpl && !ai) html += '<div style="color:#8892a4">暂无文案</div>';
+    html += '</div></div></div>';
+  });
+
+  document.getElementById('previewContent').innerHTML = html;
+}
+
+function switchPreviewTab(el, session) {
+  document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.page-preview').forEach(p => p.style.display = 'none');
+  el.classList.add('active');
+  document.getElementById('preview-' + session).style.display = 'block';
+}
+
+// ── config ───────────────────────────────────────────────────────
+async function loadConfig() {
+  const res = await fetch('/api/config');
+  const cfg = await res.json();
+  const v = cfg.video || {fps:30, duration:10, dpi:100, width:1080, height:1920};
+  document.getElementById('cfgApiKey').placeholder = cfg.has_api_key ? '已设置 (••••••)' : '未设置';
+  document.getElementById('cfgBaseUrl').value = cfg.api_base;
+  document.getElementById('cfgModel').value = cfg.model;
+  document.getElementById('configDisplay').innerHTML = `
+    <div>🤖 AI状态：${cfg.has_api_key ? '✅ 已配置' : '❌ 未配置'}</div>
+    <div>🔗 API地址：${cfg.api_base}</div>
+    <div>🧠 模型：${cfg.model}</div>
+    <div>📊 监控板块：${cfg.sectors.length}个</div>
+    <div style="margin-top:10px;border-top:1px solid #ece7e1;padding-top:10px">🎬 视频参数：${v.fps}fps · ${v.duration}秒 · ${v.width}×${v.height} · DPI=${v.dpi}</div>`;
+}
+
+async function saveConfig() {
+  const key = document.getElementById('cfgApiKey').value;
+  const base = document.getElementById('cfgBaseUrl').value;
+  const model = document.getElementById('cfgModel').value;
+  const res = await fetch('/api/config', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({api_key: key, api_base: base, model})
+  });
+  const data = await res.json();
+  document.getElementById('cfgStatus').textContent = data.ok ? '✅ 已保存（.env）' : '❌ 保存失败';
+  loadConfig();
+}
+
+// ── scheduler ───────────────────────────────────────────────────
+let schedTimer = null;
+async function loadSchedulerStatus() {
+  try {
+    const res = await fetch('/api/scheduler');
+    const s = await res.json();
+    document.getElementById('schedEnabled').checked = s.enabled;
+    document.getElementById('schedTime').value = s.run_time;
+    document.getElementById('schedState').textContent = s.is_running ? '🔄 运行中' : (s.enabled ? '✅ 已启用' : '⏹ 停止');
+    document.getElementById('schedState').style.color = s.is_running ? '#00ff88' : (s.enabled ? '#00ff88' : '#8892a4');
+    document.getElementById('schedLastRun').textContent = s.last_run ? new Date(s.last_run).toLocaleString('zh-CN') : '—';
+    document.getElementById('schedLastResult').textContent = s.last_status === 'success' ? '✅ 成功' : (s.last_status || '—');
+    document.getElementById('schedLastResult').style.color = s.last_status === 'success' ? '#00ff88' : '#8892a4';
+    document.getElementById('schedNextRun').textContent = s.next_run ? new Date(s.next_run).toLocaleString('zh-CN') : (s.enabled ? '等待下次检查' : '—');
+    document.getElementById('schedRunBtn').disabled = s.is_running;
+    document.getElementById('schedRunBtn').textContent = s.is_running ? '⏳ 运行中' : '▶ 立即执行';
+  } catch(e) {}
+}
+
+async function toggleScheduler() {
+  const enabled = document.getElementById('schedEnabled').checked;
+  await fetch('/api/scheduler', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({enabled})
+  });
+  loadSchedulerStatus();
+}
+
+async function updateScheduler() {
+  const runTime = document.getElementById('schedTime').value;
+  await fetch('/api/scheduler', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({run_time: runTime})
+  });
+  loadSchedulerStatus();
+}
+
+async function runSchedulerNow() {
+  const btn = document.getElementById('schedRunBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ 触发中...';
+  const res = await fetch('/api/scheduler/run-now', {method: 'POST'});
+  const data = await res.json();
+  if (data.error) { alert(data.error); btn.disabled = false; btn.textContent = '▶ 立即执行'; return; }
+  loadSchedulerStatus();
+  // Poll status while running
+  if (schedTimer) clearInterval(schedTimer);
+  schedTimer = setInterval(() => {
+    loadSchedulerStatus();
+    const stateEl = document.getElementById('schedState');
+    if (stateEl && !stateEl.textContent.includes('运行中')) {
+      clearInterval(schedTimer);
+      schedTimer = null;
+    }
+  }, 2000);
+}
+
+// ── init ────────────────────────────────────────────────────────
+document.getElementById('fetchDate').value = new Date().toISOString().slice(0,10);
+document.getElementById('fetchSource').value = '—';
+
+// init date list
+refreshDateList().then(() => {
+  // sync fetchDate & genDate selects with first available date
+  const first = document.querySelector('.date-item');
+  if (first) selectDateItem(first, first.getAttribute('onclick') ? null : null);
+});
+refreshGenDateSelect();
+loadGenVideoConfig();
+loadConfig();
+loadSchedulerStatus();
+
+// Also populate preview date select
+fetch('/api/dates').then(r=>r.json()).then(data => {
+  const sel = document.getElementById('previewDate');
+  sel.innerHTML = data.dates.map(d => `<option value="${d.date}">${d.date}</option>`).join('');
+});
+</script>
+</body>
+</html>

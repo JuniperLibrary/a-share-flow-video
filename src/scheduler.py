@@ -6,8 +6,8 @@ import logging
 from datetime import datetime, date, timedelta
 import pandas as pd
 
-from config import PROJECT_ROOT, target_sectors, SESSION_CONFIGS, AI_API_KEY
-from data_fetcher import fetch_akshare_data, match_sectors, save_daily_data
+from config import PROJECT_ROOT, AI_API_KEY
+from data_fetcher import fetch_industry_top_bottom, save_daily_data
 from video_generator import generate_video
 from copy_generator import generate_copywriting, generate_copywriting_ai
 
@@ -29,7 +29,7 @@ class DailyScheduler:
     @staticmethod
     def _load_video_config():
         config_path = os.path.join(PROJECT_ROOT, 'web_config.json')
-        defaults = {"fps": 30, "duration": 10, "dpi": 100, "width": 1080, "height": 1920}
+        defaults = {"fps": 60, "width": 2160, "height": 3840}
         if os.path.isfile(config_path):
             try:
                 with open(config_path, 'r') as f:
@@ -102,12 +102,9 @@ class DailyScheduler:
         logger.info("Scheduler: starting pipeline for %s", today_str)
         data_dir = os.path.join(PROJECT_ROOT, 'data', today_str)
         try:
-            cf, indf = fetch_akshare_data()
-            if cf is None and indf is None:
-                raise RuntimeError("无法获取板块数据")
-            sectors = match_sectors(target_sectors, concept_df=cf, industry_df=indf)
-            if len(sectors) < 5:
-                raise RuntimeError(f"匹配板块不足 ({len(sectors)})")
+            sectors = fetch_industry_top_bottom()
+            if not sectors:
+                raise RuntimeError("无法获取行业板块数据")
             save_daily_data(sectors, today_str)
             logger.info("Scheduler: %d sectors fetched", len(sectors))
 
@@ -115,8 +112,7 @@ class DailyScheduler:
             vcfg = self._load_video_config()
 
             # 生成全天视频 + 文案
-            generate_video(sectors, today_str, fps=vcfg['fps'], duration=vcfg['duration'],
-                           dpi=vcfg['dpi'], width=vcfg['width'], height=vcfg['height'])
+            generate_video(sectors, today_str, fps=vcfg['fps'])
             label = '全天'
             tpl = generate_copywriting(sectors, today_str, 'full')
             with open(os.path.join(data_dir, f'copy_{label}.txt'), 'w', encoding='utf-8') as f:

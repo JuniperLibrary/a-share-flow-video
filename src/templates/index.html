@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>A股资金流向视频生成器</title>
+<title>A股情绪流动可视化</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
 body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Noto Sans SC',sans-serif; background:#f6f3ef; color:#2d2926; min-height:100vh; }
@@ -119,8 +119,8 @@ tr:hover td { background:#f6f3ef; }
 <div class="container">
 
 <div class="header">
-  <h1>📊 <span>A股</span>资金流向视频生成器</h1>
-  <div class="sub">板块资金监控 · 智能视频生成 · 一键发布</div>
+  <h1>📊 <span>A股</span>情绪流动可视化</h1>
+  <div class="sub">板块情绪监控 · 智能视频生成 · 一键发布</div>
 </div>
 
 <div class="nav">
@@ -172,11 +172,33 @@ tr:hover td { background:#f6f3ef; }
     </div>
     <div class="table-wrap" style="margin-top:12px">
       <table>
-        <thead><tr><th>板块</th><th>主力净流入(亿)</th><th>趋势</th><th>来源</th></tr></thead>
-        <tbody id="sectorTable"><tr><td colspan="4" style="text-align:center;color:#8892a4">请先拉取数据</td></tr></tbody>
+        <thead><tr><th>时间</th><th>板块</th><th>主力资金净流入(亿)</th><th>趋势</th><th>来源</th></tr></thead>
+        <tbody id="sectorTable"><tr><td colspan="5" style="text-align:center;color:#8892a4">请先拉取数据</td></tr></tbody>
       </table>
     </div>
     <div id="dataInfo" style="margin-top:8px;font-size:12px;color:#8892a4"></div>
+  </div>
+
+  <div class="card" id="compareCard">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <h2>数据对比验证</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span id="compareStatus" style="font-size:13px;color:#8892a4"></span>
+        <button class="btn btn-primary" onclick="compareData()">📊 对比所有来源</button>
+      </div>
+    </div>
+    <div id="compareWrap" style="margin-top:12px;display:none">
+      <div class="table-wrap">
+        <table>
+          <thead><tr id="compareHeader"><th>板块</th></tr></thead>
+          <tbody id="compareBody"></tbody>
+        </table>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
+        <button class="btn btn-primary" onclick="doSaveCompare()">💾 保存修改</button>
+        <span id="compareSaveStatus" style="font-size:13px;color:#8892a4"></span>
+      </div>
+    </div>
   </div>
 
   <div class="card">
@@ -213,25 +235,15 @@ tr:hover td { background:#f6f3ef; }
       <div class="form-row">
         <div class="form-group">
           <label>帧率 (fps)</label>
-          <input type="number" id="genFps" value="30" min="1" max="60" style="width:100px" onblur="clampInput(this)">
+          <input type="number" id="genFps" value="60" min="15" max="60" step="5" style="width:100px" onblur="clampInput(this)">
         </div>
-        <div class="form-group">
-          <label>时长 (秒)</label>
-          <input type="number" id="genDuration" value="10" min="1" max="60" style="width:100px" onblur="clampInput(this)">
-        </div>
-        <div class="form-group">
-          <label>DPI (Dots/Inch)</label>
-          <input type="number" id="genDpi" value="100" min="50" max="300" step="50" style="width:100px" onblur="clampInput(this)">
-        </div>
-      </div>
-      <div class="form-row" style="margin-top:12px">
         <div class="form-group">
           <label>分辨率 宽 (px)</label>
-          <input type="number" id="genWidth" value="1080" min="480" max="4096" step="10" style="width:120px" onblur="clampInput(this)">
+          <input type="number" id="genWidth" value="2160" min="480" max="7680" step="10" style="width:100px" onblur="clampInput(this)">
         </div>
         <div class="form-group">
           <label>分辨率 高 (px)</label>
-          <input type="number" id="genHeight" value="1920" min="640" max="4096" step="10" style="width:120px" onblur="clampInput(this)">
+          <input type="number" id="genHeight" value="3840" min="640" max="7680" step="10" style="width:100px" onblur="clampInput(this)">
         </div>
       </div>
     </div>
@@ -368,7 +380,7 @@ function trendClass(n) {
   return (typeof n === 'string' ? parseFloat(n) : n) > 0 ? 'tag-green' : 'tag-red';
 }
 function fmtSource(s) {
-  const m = { concept:'概念', industry:'行业', hist_concept:'历史', estimated:'估算', cache:'缓存', realtime:'实时', historical:'历史' };
+  const m = { concept:'概念', estimated:'估算', cache:'缓存', realtime:'实时', historical:'历史', manual:'手动' };
   return m[s] || s || '—';
 }
 
@@ -466,7 +478,7 @@ async function fetchData() {
           document.getElementById('fetchSource').value =
             data.source === 'cache' ? '本地缓存' :
             data.source === 'realtime' ? 'AKShare 实时' : 'AKShare 历史';
-          renderSectors(data.sectors);
+          renderSectors(data.sectors, document.getElementById('fetchDate').value);
           status.textContent = '✅ 拉取成功';
           refreshDateList();
           refreshGenDateSelect();
@@ -483,13 +495,14 @@ async function fetchData() {
   }
 }
 
-function renderSectors(sectors) {
+function renderSectors(sectors, date) {
   const tbody = document.getElementById('sectorTable');
   if (!sectors || !sectors.length) {
-    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#8892a4">无数据</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8892a4">无数据</td></tr>';
     return;
   }
   tbody.innerHTML = sectors.map(s => `<tr>
+    <td style="color:#8a8580;font-size:12px">${date || '—'}</td>
     <td><strong>${s.name}</strong></td>
     <td class="${trendClass(s.net)}">${fmtNet(s.net)}</td>
     <td class="${trendClass(s.net)}">${trendInfo(s.net)}</td>
@@ -509,6 +522,138 @@ function filterSectors() {
   rows.forEach(r => {
     r.style.display = q ? (r.cells[0].textContent.includes(q) ? '' : 'none') : '';
   });
+}
+
+// ── data comparison ──────────────────────────────────────────────
+let _compareData = null;
+let _selectedValues = {};    // {sector_name: net}
+let _saveTimer = null;
+
+async function compareData() {
+  const date = document.getElementById('fetchDate').value;
+  if (!date) { alert('请先选择日期'); return; }
+  const btn = event.target;
+  btn.disabled = true;
+  const st = document.getElementById('compareStatus');
+  st.textContent = '⏳ 正在获取所有来源数据...';
+
+  try {
+    const res = await fetch(`/api/compare/${date}`);
+    const data = await res.json();
+    _compareData = data;
+    _selectedValues = {};
+
+    const sources = Object.keys(data.sources);
+    if (!sources.length) {
+      st.textContent = '❌ 无法获取任何来源的数据';
+      btn.disabled = false;
+      return;
+    }
+
+    // Build header — 仅显示来源列名
+    const header = document.getElementById('compareHeader');
+    let colHtml = '<th>板块</th>';
+    sources.forEach(s => {
+      colHtml += `<th style="font-size:11px">${s}</th>`;
+    });
+    colHtml += '<th style="color:#ffd700">最终值</th>';
+    header.innerHTML = colHtml;
+
+    // Build body — 每个数据旁带"替换"按钮，最右可手动输入
+    const body = document.getElementById('compareBody');
+    body.innerHTML = data.merged.map((m, idx) => {
+      const vals = m.values || {};
+      // 默认选中第一个非空值（优先同花顺）
+      let defVal = '';
+      if (vals['同花顺'] != null) {
+        defVal = vals['同花顺'];
+      } else {
+        for (const s of sources) {
+          if (vals[s] != null) { defVal = vals[s]; break; }
+        }
+      }
+      _selectedValues[m.name] = parseFloat(defVal) || 0;
+      // 差异检查
+      const nums = Object.values(vals).filter(v => v != null && !isNaN(v));
+      const hasIssue = nums.length >= 2 && (Math.max(...nums) - Math.min(...nums)) > 5;
+
+      let row = `<tr${hasIssue ? ' style="background:#fff5f0"' : ''}>`;
+      row += `<td><strong>${m.name}</strong></td>`;
+      sources.forEach((s, si) => {
+        const v = vals[s];
+        if (v != null) {
+          const cls = v > 0 ? 'tag-green' : 'tag-red';
+          row += `<td class="${cls}" style="font-size:13px;white-space:nowrap">${fmtNet(v)} <button class="btn-icon" onclick="replaceValue('${m.name}',${v})" title="替换为此值" style="font-size:10px;padding:1px 5px;margin-left:2px">替换</button></td>`;
+        } else {
+          row += `<td style="font-size:13px;color:#8892a4">—</td>`;
+        }
+      });
+      row += `<td><input type="number" step="0.1" id="cmp-${idx}" value="${parseFloat(defVal) || 0}" style="width:100px;padding:4px 8px;font-size:13px" onchange="onFinalEdit('${m.name}',this)"></td>`;
+      row += '</tr>';
+      return row;
+    }).join('');
+
+    document.getElementById('compareWrap').style.display = 'block';
+    st.textContent = `✅ 对比完成 (${sources.join(', ')})`;
+    document.getElementById('compareSaveStatus').textContent = '';
+  } catch(e) {
+    st.textContent = '❌ ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function replaceValue(name, value) {
+  _selectedValues[name] = value;
+  const idx = _compareData.merged.findIndex(m => m.name === name);
+  const input = document.getElementById(`cmp-${idx}`);
+  if (input) input.value = value;
+  autoSaveCompare();
+}
+
+function onFinalEdit(name, input) {
+  const v = parseFloat(input.value);
+  if (!isNaN(v)) {
+    _selectedValues[name] = v;
+    autoSaveCompare();
+  }
+}
+
+function autoSaveCompare() {
+  if (_saveTimer) clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(() => {
+    doSaveCompare();
+  }, 600);
+}
+
+async function doSaveCompare() {
+  const date = document.getElementById('fetchDate').value;
+  const sectors = Object.entries(_selectedValues).map(([name, net]) => ({
+    name,
+    net: Math.round(net * 100) / 100,
+    source: 'manual'
+  }));
+  const st = document.getElementById('compareSaveStatus');
+  st.textContent = '⏳ 保存中...';
+
+  try {
+    const res = await fetch('/api/sectors/update', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({date, sectors})
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    st.textContent = `✅ 已保存 ${data.count} 个板块`;
+    st.style.color = '#4ade80';
+    // Refresh sector table
+    const sRes = await fetch(`/api/data/${date}`);
+    const sData = await sRes.json();
+    if (sData.sectors) renderSectors(sData.sectors, date);
+    refreshDateList();
+  } catch(e) {
+    st.textContent = '❌ ' + e.message;
+    st.style.color = '#f87171';
+  }
 }
 
 // ── date list ───────────────────────────────────────────────────
@@ -535,7 +680,7 @@ function selectDateItem(el, date) {
   // load data for this date
   fetch('/api/data/' + date).then(r => r.json()).then(data => {
     if (data.sectors && data.sectors.length) {
-      renderSectors(data.sectors);
+      renderSectors(data.sectors, date);
       document.getElementById('fetchSource').value = '本地缓存';
       document.getElementById('fetchStatus').textContent = '📂 已缓存数据';
     }
@@ -563,8 +708,6 @@ function clampInput(el) {
 function validateVideoParams() {
   const fields = [
     { id:'genFps',     label:'帧率' },
-    { id:'genDuration', label:'时长' },
-    { id:'genDpi',     label:'DPI' },
     { id:'genWidth',   label:'分辨率宽' },
     { id:'genHeight',  label:'分辨率高' },
   ];
@@ -589,7 +732,7 @@ async function loadGenVideoConfig() {
   const res = await fetch('/api/config');
   const cfg = await res.json();
   const v = cfg.video || {};
-  for (const [id, key] of [['genFps','fps'],['genDuration','duration'],['genDpi','dpi'],['genWidth','width'],['genHeight','height']]) {
+  for (const [id, key] of [['genFps','fps'],['genWidth','width'],['genHeight','height']]) {
     if (v[key] != null) document.getElementById(id).value = v[key];
   }
 }
@@ -603,11 +746,9 @@ async function generateVideo() {
 
   // 读取本次生成的视频参数
   const videoConfig = {
-    fps: parseInt(document.getElementById('genFps').value) || 30,
-    duration: parseInt(document.getElementById('genDuration').value) || 10,
-    dpi: parseInt(document.getElementById('genDpi').value) || 100,
-    width: parseInt(document.getElementById('genWidth').value) || 1080,
-    height: parseInt(document.getElementById('genHeight').value) || 1920,
+    fps: parseInt(document.getElementById('genFps').value) || 60,
+    width: parseInt(document.getElementById('genWidth').value) || 2160,
+    height: parseInt(document.getElementById('genHeight').value) || 3840,
   };
 
   const btn = document.getElementById('genBtn');
@@ -751,7 +892,7 @@ function switchPreviewTab(el, session) {
 async function loadConfig() {
   const res = await fetch('/api/config');
   const cfg = await res.json();
-  const v = cfg.video || {fps:30, duration:10, dpi:100, width:1080, height:1920};
+  const v = cfg.video || {fps:60, width:2160, height:3840};
   document.getElementById('cfgApiKey').placeholder = cfg.has_api_key ? '已设置 (••••••)' : '未设置';
   document.getElementById('cfgBaseUrl').value = cfg.api_base;
   document.getElementById('cfgModel').value = cfg.model;
@@ -759,8 +900,8 @@ async function loadConfig() {
     <div>🤖 AI状态：${cfg.has_api_key ? '✅ 已配置' : '❌ 未配置'}</div>
     <div>🔗 API地址：${cfg.api_base}</div>
     <div>🧠 模型：${cfg.model}</div>
-    <div>📊 监控板块：${cfg.sectors.length}个</div>
-    <div style="margin-top:10px;border-top:1px solid #ece7e1;padding-top:10px">🎬 视频参数：${v.fps}fps · ${v.duration}秒 · ${v.width}×${v.height} · DPI=${v.dpi}</div>`;
+    <div>📊 行业板块：净流入 TOP10 + 净流出 TOP10</div>
+    <div style="margin-top:10px;border-top:1px solid #ece7e1;padding-top:10px">🎬 视频参数：${v.fps}fps · 900 帧（1x 线性速度） · ${v.width}×${v.height}</div>`;
 }
 
 async function saveConfig() {

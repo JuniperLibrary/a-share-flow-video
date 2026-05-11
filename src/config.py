@@ -4,33 +4,11 @@ import os
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 视频参数
-WIDTH, HEIGHT = 1080, 1920  # 竖屏 9:16
-DPI = 100
-FPS = 30
-DURATION = 10  # 秒
+WIDTH, HEIGHT = 2160, 3840  # 4K 竖屏 9:16
+FPS = 60
 
-# 11个板块配色（同花顺概念+行业双源命中）
-color_map = {
-    '机器人': '#00ff88',
-    '光纤概念': '#00ccff',
-    '白酒': '#ff6b6b',
-    '光伏概念': '#ffcc33',
-    '稀土永磁': '#cc9900',
-    'AI应用': '#ff66ff',
-    'CPO': '#ff00ff',
-    '商业航天': '#ff9900',
-    '军工': '#ff3366',
-    '电池': '#00cc66',
-    '半导体': '#ff0066',
-    '有色金属': '#ff8844',
-    '贵金属': '#ffd700',
-    '光伏设备': '#44ccff',
-    '银行': '#4477ff',
-    '消费电子': '#ff4488',
-    '通信设备': '#44ffaa',
-}
-
-target_sectors = list(color_map.keys())
+# 行业板块 TOP N 参数
+TOP_COUNT = 10  # 净流入 TOP10 + 净流出 TOP10 = 20 个板块
 
 # AI 文案生成，从环境变量读取，兼容 OpenAI 协议
 #   OPENAI_API_KEY=sk-xxx

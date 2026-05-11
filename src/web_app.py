@@ -17,26 +17,24 @@ import pandas as pd
 _fetch_executor = ThreadPoolExecutor(max_workers=2)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from config import PROJECT_ROOT, target_sectors, SESSION_CONFIGS, AI_API_KEY, AI_BASE_URL, AI_MODEL
-from data_fetcher import match_sectors, fetch_akshare_data, fetch_historical_data, save_daily_data
+from config import PROJECT_ROOT, SESSION_CONFIGS, AI_API_KEY, AI_BASE_URL, AI_MODEL
+from data_fetcher import fetch_industry_top_bottom, fetch_primary_data, fetch_historical_sectors, fetch_comparison_data, save_daily_data
 from video_generator import generate_video
 from copy_generator import generate_copywriting, generate_copywriting_ai
 from scheduler import scheduler
 
-app = FastAPI(title="A股资金流向视频生成器")
+app = FastAPI(title="A股情绪流动可视化")
 templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
 
 OUTPUT_DIR = os.path.join(PROJECT_ROOT, 'output')
 DATA_DIR = os.path.join(PROJECT_ROOT, 'data')
 VIDEO_CONFIG_PATH = os.path.join(PROJECT_ROOT, 'web_config.json')
 
-# 默认视频参数（与 config.py 同步）
+# 默认视频参数
 DEFAULT_VIDEO_CONFIG = {
-    "fps": 30,
-    "duration": 10,
-    "dpi": 100,
-    "width": 1080,
-    "height": 1920,
+    "fps": 60,
+    "width": 2160,
+    "height": 3840,
 }
 
 
@@ -154,6 +152,27 @@ def api_data(date_str: str):
     return {"sectors": sectors or [], "videos": v, "copy": c}
 
 
+@app.get("/api/compare/{date_str}")
+async def api_compare(date_str: str):
+    """对比所有来源的板块资金流向数据"""
+    loop = asyncio.get_event_loop()
+    result = await loop.run_in_executor(_fetch_executor, lambda: fetch_comparison_data(date_str))
+    return JSONResponse(result)
+
+
+@app.post("/api/sectors/update")
+def api_sectors_update(body: dict = Body(...)):
+    """手动修改板块数据后保存"""
+    date_str = body.get("date")
+    sectors = body.get("sectors")
+    if not date_str or not sectors:
+        return JSONResponse({"error": "缺少参数"}, status_code=400)
+    if not isinstance(sectors, list) or len(sectors) == 0:
+        return JSONResponse({"error": "板块数据为空"}, status_code=400)
+    save_daily_data(sectors, date_str)
+    return {"ok": True, "count": len(sectors)}
+
+
 @app.post("/api/fetch")
 async def api_fetch(body: dict = Body(...)):
     date_str = body.get("date", datetime.now().strftime('%Y-%m-%d'))
@@ -191,37 +210,22 @@ async def api_fetch(body: dict = Body(...)):
                     return
 
                 if date_str == today:
-                    emit("log", "正在通过 AKShare 获取实时数据...")
-                    cf, indf = fetch_akshare_data()
-                    if cf is not None:
-                        emit("log", f"概念板块数据获取完成，共 {len(cf)} 条")
-                    else:
-                        emit("log", "概念板块数据为空")
-                    if indf is not None:
-                        emit("log", f"行业板块数据获取完成，共 {len(indf)} 条")
-                    else:
-                        emit("log", "行业板块数据为空")
-
-                    if (cf is None or cf.empty) and (indf is None or indf.empty):
-                        emit("error", "未获取到任何板块数据，今日可能非交易日（周末/节假日），请确认日期后重试")
+                    emit("log", "正在获取行业板块数据（同花顺优先）...")
+                    sectors = fetch_industry_top_bottom()
+                    if not sectors:
+                        emit("error", "未获取到任何行业板块数据，今日可能非交易日（周末/节假日），请确认日期后重试")
                         return
-
-                    emit("log", f"正在匹配 {len(target_sectors)} 个目标板块...")
-                    sectors = match_sectors(target_sectors, concept_df=cf, industry_df=indf)
+                    inflow_count = sum(1 for s in sectors if s.get("rank_group") == "inflow")
+                    outflow_count = len(sectors) - inflow_count
+                    emit("log", f"获取完成：净流入 TOP{inflow_count} + 净流出 TOP{outflow_count} = {len(sectors)} 个行业板块")
                     source = "realtime"
                 else:
-                    emit("log", f"正在获取 {date_str} 历史数据...")
-                    sectors = fetch_historical_data(date_str)
-                    if len(sectors) < 5:
-                        emit("error", f"{date_str} 无有效交易数据（仅匹配到 {len(sectors)} 个板块），该日期可能非交易日")
+                    emit("log", f"正在获取 {date_str} 历史行业数据...")
+                    sectors = fetch_historical_sectors(date_str)
+                    if not sectors:
+                        emit("error", f"{date_str} 无有效交易数据，该日期可能非交易日")
                         return
                     source = "historical"
-
-                estimated = sum(1 for s in sectors if s.get('source') == 'estimated')
-                real = len(sectors) - estimated
-                emit("log", f"匹配完成：{real} 个真实数据 + {estimated} 个估算（非交易日或数据缺失）")
-                if estimated > len(sectors) * 0.5:
-                    emit("log", "⚠️ 超过半数板块为估算值，该日期可能非交易日，数据仅供参考")
 
                 emit("log", "保存数据到本地缓存...")
                 save_daily_data(sectors, date_str)
@@ -287,12 +291,11 @@ async def api_generate(body: dict = Body(...)):
                         vcfg[k] = int(v)
             else:
                 vcfg = load_video_config()
-            yield emit("log", f"🎬 视频参数: {vcfg['fps']}fps · {vcfg['duration']}秒 · {vcfg['width']}×{vcfg['height']} · DPI={vcfg['dpi']}")
+            yield emit("log", f"🎬 视频参数: {vcfg['fps']}fps · 900 帧（1x 线性速度） · {vcfg['width']}×{vcfg['height']}")
 
             yield emit("log", f"▶️ 开始生成 {date_str} 全天视频...")
             yield emit("progress", "生成视频...")
-            generate_video(sectors, date_str, fps=vcfg['fps'], duration=vcfg['duration'],
-                           dpi=vcfg['dpi'], width=vcfg['width'], height=vcfg['height'])
+            generate_video(sectors, date_str, fps=vcfg['fps'])
             yield emit("log", f"✅ 全天视频生成完成")
 
             fn = generate_copywriting_ai if use_ai else generate_copywriting
@@ -323,7 +326,6 @@ def api_config():
         "has_api_key": bool(AI_API_KEY),
         "api_base": AI_BASE_URL,
         "model": AI_MODEL,
-        "sectors": target_sectors,
         "sessions": {k: v['title_suffix'] for k, v in SESSION_CONFIGS.items()},
         "video": vcfg,
     }

@@ -5,11 +5,9 @@ description = "A股资金流向视频生成器"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "aiofiles>=25.1.0",
     "akshare>=1.18.60",
     "fastapi>=0.136.1",
     "jinja2>=3.1.6",
-    "matplotlib>=3.10.9",
     "numpy>=2.4.4",
     "pandas>=3.0.2",
     "playwright>=1.59.0",

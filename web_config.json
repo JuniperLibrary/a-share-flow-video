@@ -1,7 +1,6 @@
 {
-  "fps": 30,
+  "fps": 60,
   "duration": 10,
-  "dpi": 100,
-  "width": 1080,
-  "height": 1920
+  "width": 2160,
+  "height": 3840
 }

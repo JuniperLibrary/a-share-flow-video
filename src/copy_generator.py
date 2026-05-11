@@ -84,7 +84,7 @@ def generate_copywriting_ai(sectors_info, date_str, session):
     outflows.sort(key=lambda x: x[1])
     net_total = sum(s['net'] for s in sectors_info)
 
-    table = '板块,主力净流入(亿)\n'
+    table = '板块,主力资金净流入(亿)\n'
     for s in sectors_info:
         table += f"{s['name']},{s['net']:.1f}\n"
 
@@ -100,10 +100,10 @@ def generate_copywriting_ai(sectors_info, date_str, session):
 
 要求：
 1. 标题要抓眼球，带数字或情绪
-2. 分析今日资金动向，点出最值得关注的板块
+2. 分析今日板块情绪动向，点出最值得关注的板块
 3. 给出一条具体操作建议
 4. 语气像真实个人博主，不要AI腔
-5. 结尾带话题标签：#A股 #{session_label}资金流向
+5. 结尾带话题标签：#A股 #{session_label}情绪流
 6. 全文200字左右"""
 
     if not AI_API_KEY:

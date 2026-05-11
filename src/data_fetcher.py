@@ -1,70 +1,15 @@
 import pandas as pd
 import os
-from config import PROJECT_ROOT, target_sectors
+from config import PROJECT_ROOT, TOP_COUNT
 
 
-# ═══════════════════════════════════════════════════════════════
-# 目标板块 → 同花顺名称映射（概念/行业双源）
-# ═══════════════════════════════════════════════════════════════
-# 同花顺概念资金: https://data.10jqka.com.cn/funds/gnzjl/
-# 同花顺行业资金: https://data.10jqka.com.cn/funds/hyzjl/
-# 数据列: 主力净流入(亿)
+# 同花顺行业资金流: https://data.10jqka.com.cn/funds/hyzjl/
+# AKShare 行业资金流: ak.stock_fund_flow_industry(symbol="即时")  (降级方案)
 
-SECTOR_NAME_MAP = {
-    "机器人":    [("concept", "机器人概念")],
-    "光纤概念":   [("concept", "光纤概念")],
-    "白酒":     [("industry", "白酒")],
-    "光伏概念":   [("concept", "光伏概念")],
-    "稀土永磁":   [("concept", "稀土永磁")],
-    "AI应用":   [("concept", "AI应用")],
-    "CPO":     [("concept", "共封装光学(CPO)")],
-    "商业航天":   [("concept", "商业航天")],
-    "军工":     [("concept", "军工")],
-    "电池":     [("industry", "电池")],
-    "半导体": [("industry", "半导体")],
-    "有色金属": [("concept", "有色金属")],
-    "贵金属": [("concept", "贵金属")],
-    "光伏设备": [("industry", "光伏设备")],
-    "银行": [("industry", "银行")],
-    "消费电子": [("concept", "消费电子")],
-    "通信设备": [("industry", "通信设备")],
-}
-
-KEYWORD_MAP = {
-    "机器人":  ["机器人"], "光纤概念": ["光纤"], "白酒": ["白酒"],
-    "光伏概念": ["光伏"], "稀土永磁": ["稀土"], "AI应用": ["AI", "人工智能"],
-    "CPO": ["CPO", "光通信"], "商业航天": ["航天"], "军工": ["军工", "国防"],
-    "电池": ["电池"],     "半导体": ["半导体"],
-    "有色金属": ["有色金属", "工业金属", "小金属"],
-    "贵金属": ["贵金属"],
-    "光伏设备": ["光伏设备"],
-    "银行": ["银行"],
-    "消费电子": ["消费电子"],
-    "通信设备": ["通信设备"],
-}
-
-THS_HIST_MAP = {
-    "机器人": "机器人概念", "光纤概念": "光纤概念", "白酒": "白酒",
-    "光伏概念": "光伏概念", "稀土永磁": "稀土永磁", "AI应用": "AI应用",
-    "CPO": "共封装光学(CPO)", "商业航天": "商业航天",
-    "军工": "军工", "电池": "电池",     "半导体": "半导体",
-    "有色金属": "有色金属",
-    "贵金属": "贵金属",
-    "光伏设备": "光伏设备",
-    "银行": "银行",
-    "消费电子": "消费电子",
-    "通信设备": "通信设备",
-}
-
-# 同花顺页面 URL
-THS_URLS = {
-    "concept": "https://data.10jqka.com.cn/funds/gnzjl/",
-    "industry": "https://data.10jqka.com.cn/funds/hyzjl/",
-}
+THS_INDUSTRY_URL = "https://data.10jqka.com.cn/funds/hyzjl/"
 
 
 def _ths_scrape_table(page, seen_names):
-    """从当前页面提取表格数据"""
     items = page.evaluate("""() => {
         const rows = document.querySelectorAll('table tbody tr');
         return Array.from(rows).map(tr => {
@@ -88,16 +33,10 @@ def _ths_scrape_table(page, seen_names):
     return result
 
 
-def _ths_fetch_all():
-    """使用 Playwright 一次性拉取同花顺概念+行业数据
-
-    Returns:
-        (concept_data, industry_data)，每个是 [{name, net}] 或 None
-    """
+def _ths_fetch_industry():
     from playwright.sync_api import sync_playwright
 
-    concept_data = None
-    industry_data = None
+    page_data = None
 
     try:
         with sync_playwright() as p:
@@ -113,208 +52,253 @@ def _ths_fetch_all():
             page = context.new_page()
             page.add_init_script('Object.defineProperty(navigator, "webdriver", { get: () => undefined });')
 
-            for sector_type in ["concept", "industry"]:
-                url = THS_URLS[sector_type]
-                page.goto(url, timeout=60000)
-                page.wait_for_timeout(3000)
+            page.goto(THS_INDUSTRY_URL, timeout=60000)
+            page.wait_for_timeout(3000)
 
-                total_pages = 1
-                try:
-                    info_text = page.evaluate('() => { const el = document.querySelector(".page_info"); return el ? el.textContent : null; }')
-                    if info_text and "/" in info_text:
-                        total_pages = int(info_text.split("/")[1].strip())
-                except Exception:
-                    pass
+            total_pages = 1
+            try:
+                info_text = page.evaluate('() => { const el = document.querySelector(".page_info"); return el ? el.textContent : null; }')
+                if info_text and "/" in info_text:
+                    total_pages = int(info_text.split("/")[1].strip())
+            except Exception:
+                pass
 
-                seen = set()
-                all_items = []
-                for pn in range(1, total_pages + 1):
-                    if pn > 1:
-                        links = page.query_selector_all(".J-ajax-page a.changePage")
-                        for link in links:
-                            attr = link.get_attribute("page")
-                            if attr == str(pn):
-                                link.click()
-                                page.wait_for_timeout(2000)
-                                break
+            seen = set()
+            all_items = []
+            for pn in range(1, total_pages + 1):
+                if pn > 1:
+                    links = page.query_selector_all(".J-ajax-page a.changePage")
+                    for link in links:
+                        attr = link.get_attribute("page")
+                        if attr == str(pn):
+                            link.click()
+                            page.wait_for_timeout(2000)
+                            break
 
-                    all_items.extend(_ths_scrape_table(page, seen))
-
-                if sector_type == "concept":
-                    concept_data = all_items
-                else:
-                    industry_data = all_items
+                all_items.extend(_ths_scrape_table(page, seen))
+            page_data = all_items
 
             browser.close()
     except Exception as e:
-        print(f"  Playwright 拉取失败: {e}")
+        print(f"  同花顺行业板块拉取失败: {e}")
 
-    return concept_data, industry_data
-
-
-def fetch_industry_flow():
-    _, data = _ths_fetch_all()
-    if data is None:
-        return None
-    df = pd.DataFrame(data)
-    df.rename(columns={"name": "名称", "net": "主力净流入"}, inplace=True)
-    return df
+    return page_data
 
 
-def fetch_concept_flow():
-    data, _ = _ths_fetch_all()
-    if data is None:
-        return None
-    df = pd.DataFrame(data)
-    df.rename(columns={"name": "名称", "net": "主力净流入"}, inplace=True)
-    return df
-
-
-def match_sectors(target_list=None, concept_df=None, industry_df=None):
-    if target_list is None:
-        target_list = target_sectors
-
-    # 单次 Playwright 会话拉取概念+行业数据
-    if concept_df is None or industry_df is None:
-        c_data, i_data = _ths_fetch_all()
-        if concept_df is None and c_data is not None:
-            concept_df = pd.DataFrame(c_data).rename(columns={"name": "名称", "net": "主力净流入"})
-        if industry_df is None and i_data is not None:
-            industry_df = pd.DataFrame(i_data).rename(columns={"name": "名称", "net": "主力净流入"})
-
-    combined = []
-    seen = set()
-
-    if industry_df is not None and not industry_df.empty:
-        for _, row in industry_df.iterrows():
-            name = row.get("名称", "")
-            if name and name not in seen:
-                seen.add(name)
-                combined.append({"名称": name, "主力净流入": row.get("主力净流入", 0), "来源层级": "industry"})
-
-    if concept_df is not None and not concept_df.empty:
-        for _, row in concept_df.iterrows():
-            name = row.get("名称", "")
-            if name and name not in seen:
-                seen.add(name)
-                combined.append({"名称": name, "主力净流入": row.get("主力净流入", 0), "来源层级": "concept"})
-
-    if not combined:
-        return [{"name": t, "matched_name": t, "net": -35.0, "source": "estimated"} for t in target_list]
-
-    results = []
-    for target in target_list:
-        match = _match_in_list(target, combined)
-        if match is not None:
-            net, matched_name = match
-            src = "estimated"
-            for item in combined:
-                if item["名称"] == matched_name:
-                    src = item["来源层级"]
-                    break
-            results.append({"name": target, "matched_name": matched_name, "net": round(net, 2), "source": src})
-        else:
-            results.append({"name": target, "matched_name": target, "net": -35.0, "source": "estimated"})
-
-    return results
-
-
-def _match_in_list(target, items):
-    """在 items 列表中按优先级匹配 target
-
-    优先级:
-      1. SECTOR_NAME_MAP 精确名称匹配
-      2. KEYWORD_MAP 关键字匹配
-      3. 名称包含匹配
-
-    Returns: (主力净流入亿, 匹配名称) 或 None
-    """
-    candidates = SECTOR_NAME_MAP.get(target, [])
-    for _stype, cname in candidates:
-        for item in items:
-            if item["名称"] == cname:
-                return item["主力净流入"], item["名称"]
-
-    keywords = KEYWORD_MAP.get(target, [])
-    for kw in keywords:
-        for item in items:
-            if kw in item["名称"]:
-                return item["主力净流入"], item["名称"]
-
-    for item in items:
-        if target in item["名称"] or item["名称"] in target:
-            return item["主力净流入"], item["名称"]
-
-    return None
-
-
-def fetch_historical_data(date_str):
-    """获取指定日期的板块历史主力净流入（通过 AKShare 同花顺回退）"""
-    results = []
-    target_date = pd.Timestamp(date_str).date()
-    success = 0
-
-    for target in target_sectors:
-        try:
-            import akshare as ak
-            cname = THS_HIST_MAP.get(target)
-            if cname:
-                df = ak.stock_concept_fund_flow_hist(symbol=cname)
-                if df is not None and not df.empty:
-                    filtered = df[df["日期"] == target_date]
-                    if not filtered.empty:
-                        net = float(filtered["主力净流入-净额"].iloc[0]) / 1e8
-                        results.append({"name": target, "matched_name": cname, "net": round(net, 2), "source": "hist_concept"})
-                        success += 1
-                        continue
-        except Exception:
-            pass
-        results.append({"name": target, "matched_name": target, "net": -35.0, "source": "estimated"})
-
-    print(f"  历史数据: {success}/{len(target_sectors)} 个板块成功")
-    return results
-
-
-# ═══════════════════════════════════════════════════════════════
-# AKShare 实时数据获取（替代 Playwright 爬虫）
-# ═══════════════════════════════════════════════════════════════
-# akshare.stock_fund_flow_concept(symbol="即时")  → 387 个概念板块
-# akshare.stock_fund_flow_industry(symbol="即时") → 90 个行业板块
-# ═══════════════════════════════════════════════════════════════
-
-
-def fetch_akshare_data():
-    """通过 AKShare 拉取概念+行业资金流向数据。
-
-    Returns:
-        (concept_df, industry_df) — 各含 ['名称', '主力净流入'] 列，失败时为 None
-    """
+def fetch_akshare_industry():
     import akshare as ak
-
-    concept_df = None
-    industry_df = None
-
-    try:
-        raw = ak.stock_fund_flow_concept(symbol="即时")
-        if raw is not None and not raw.empty:
-            concept_df = raw.rename(columns={"行业": "名称", "净额": "主力净流入"})[["名称", "主力净流入"]]
-            print(f"  AKShare 概念板块获取成功: {len(concept_df)} 条")
-    except Exception as e:
-        print(f"  AKShare 概念板块获取失败: {e}")
 
     try:
         raw = ak.stock_fund_flow_industry(symbol="即时")
         if raw is not None and not raw.empty:
-            industry_df = raw.rename(columns={"行业": "名称", "净额": "主力净流入"})[["名称", "主力净流入"]]
-            print(f"  AKShare 行业板块获取成功: {len(industry_df)} 条")
+            df = raw.rename(columns={"行业": "名称"})
+            result = df[["名称", "净额"]].copy()
+            print(f"  AKShare 行业板块获取成功: {len(result)} 条")
+            return result
     except Exception as e:
         print(f"  AKShare 行业板块获取失败: {e}")
 
-    return concept_df, industry_df
+    return None
+
+
+def fetch_primary_data():
+    print("  [数据源] 尝试同花顺行业资金流...")
+    data = _ths_fetch_industry()
+    if data and len(data) > 5:
+        df = pd.DataFrame(data).rename(columns={"name": "名称", "net": "净额"})
+        print(f"  [数据源] 同花顺 ✓ ({len(df)} 条)")
+        return df
+
+    print("  [数据源] 同花顺不可用，降级到 AKShare...")
+    df = fetch_akshare_industry()
+    if df is not None:
+        print(f"  [数据源] AKShare 降级 ✓ ({len(df)} 条)")
+    return df
+
+
+COLOR_PALETTE = [
+    "#00F0FF",
+    "#FFB347",
+    "#7AA2FF",
+    "#00FFA8",
+    "#FF6B8A",
+    "#FFD700",
+    "#BB9AF7",
+    "#FF7B7B",
+    "#9ECE6A",
+    "#7DCFFF",
+    "#FF9E64",
+    "#89DCEB",
+]
+
+
+def fetch_industry_top_bottom(df=None, top_n=TOP_COUNT):
+    if df is None or df.empty:
+        df = fetch_primary_data()
+    if df is None or df.empty:
+        print("  [top] 行业板块数据为空")
+        return []
+
+    sorted_df = df.sort_values("净额", ascending=False)
+
+    inflow_df = sorted_df[sorted_df["净额"] >= 0].head(top_n)
+    outflow_df = sorted_df[sorted_df["净额"] < 0].tail(top_n).iloc[::-1]
+
+    sectors = []
+
+    for i, (_, row) in enumerate(inflow_df.iterrows()):
+        color = COLOR_PALETTE[i % len(COLOR_PALETTE)]
+        sectors.append({
+            "name": row["名称"],
+            "net": round(float(row["净额"]), 2),
+            "color": color,
+            "source": "industry",
+            "rank_group": "inflow",
+        })
+
+    for i, (_, row) in enumerate(outflow_df.iterrows()):
+        ci = (len(COLOR_PALETTE) // 2 + i) % len(COLOR_PALETTE)
+        color = COLOR_PALETTE[ci]
+        sectors.append({
+            "name": row["名称"],
+            "net": round(float(row["净额"]), 2),
+            "color": color,
+            "source": "industry",
+            "rank_group": "outflow",
+        })
+
+    print(f"  [top] 净流入 TOP{len(inflow_df)} + 净流出 TOP{len(outflow_df)} = {len(sectors)} 个行业板块")
+    if sectors:
+        inflow_count = len(inflow_df)
+        if inflow_count > 0:
+            print(f"  [top] 流入 1st={sectors[0]['name']} {sectors[0]['net']:+.1f}亿")
+        if inflow_count < len(sectors):
+            print(f"  [top] 流出 1st={sectors[inflow_count]['name']} {sectors[inflow_count]['net']:+.1f}亿")
+    return sectors
+
+
+def fetch_top_sectors(df, top_n=TOP_COUNT):
+    if df is None or df.empty:
+        print("  [top] 数据为空，无法获取 TOP 板块")
+        return []
+
+    sorted_df = df.sort_values("净额", ascending=False).head(top_n)
+
+    sectors = []
+    for i, (_, row) in enumerate(sorted_df.iterrows()):
+        color = COLOR_PALETTE[i % len(COLOR_PALETTE)]
+        sectors.append({
+            "name": row["名称"],
+            "net": round(float(row["净额"]), 2),
+            "color": color,
+            "source": "industry",
+        })
+
+    print(f"  [top] TOP {len(sectors)} 板块 (1st={sectors[0]['name']} {sectors[0]['net']:+.1f}亿)")
+    return sectors
+
+
+def fetch_historical_sectors(date_str):
+    import akshare as ak
+
+    target_date = pd.Timestamp(date_str).date()
+
+    try:
+        all_df = ak.stock_fund_flow_industry(symbol="即时")
+        if all_df is not None and not all_df.empty:
+            industry_names = all_df["行业"].tolist()
+        else:
+            print("  [历史] 无法获取行业列表")
+            return _fallback_results(date_str)
+    except Exception as e:
+        print(f"  [历史] 获取行业列表失败: {e}")
+        return _fallback_results(date_str)
+
+    results = []
+    success = 0
+    for name in industry_names:
+        try:
+            hist = ak.stock_sector_fund_flow_hist(symbol=name)
+            if hist is not None and not hist.empty:
+                filtered = hist[hist["日期"] == target_date]
+                if not filtered.empty:
+                    net = float(filtered["主力净流入-净额"].iloc[0]) / 1e8
+                    results.append({
+                        "name": name,
+                        "matched_name": name,
+                        "net": round(net, 2),
+                        "source": "hist_industry",
+                    })
+                    success += 1
+        except Exception:
+            continue
+
+    print(f"  [历史] 成功 {success}/{len(industry_names)} 个行业板块")
+
+    if not results:
+        return _fallback_results(date_str)
+
+    results.sort(key=lambda x: x["net"], reverse=True)
+    top_inflow = [r for r in results if r["net"] >= 0][:TOP_COUNT]
+    top_outflow = [r for r in results if r["net"] < 0][-TOP_COUNT:][::-1]
+
+    combined = top_inflow + top_outflow
+    print(f"  [历史] 净流入 TOP{len(top_inflow)} + 净流出 TOP{len(top_outflow)} = {len(combined)} 个")
+    return combined
+
+
+def _fallback_results(date_str):
+    print(f"  [历史] {date_str} 无历史行业数据")
+    return []
+
+
+def fetch_comparison_data(date_str):
+    from datetime import datetime
+    today = datetime.now().strftime('%Y-%m-%d')
+    sources = {}
+
+    cache_path = os.path.join(PROJECT_ROOT, 'data', date_str, 'sectors.csv')
+    if os.path.isfile(cache_path):
+        df = pd.read_csv(cache_path)
+        sources['缓存'] = [{"name": r["name"], "net": float(r["net"]), "source": "cache"}
+                         for _, r in df.iterrows()]
+
+    try:
+        ths_data = _ths_fetch_industry()
+        if ths_data:
+            sources['同花顺'] = [{"name": d["name"], "net": d["net"], "source": "ths_industry"}
+                               for d in ths_data]
+    except Exception as e:
+        print(f"  同花顺对比数据获取失败: {e}")
+
+    try:
+        akshare_df = fetch_akshare_industry()
+        if akshare_df is not None and not akshare_df.empty:
+            src_label = "AKShare实时" if date_str == today else "AKShare历史"
+            sectors = fetch_top_sectors(akshare_df, top_n=TOP_COUNT * 2)
+            sources[src_label] = sectors
+    except Exception as e:
+        print(f"  AKShare 对比数据获取失败: {e}")
+
+    all_names = set()
+    for src_data in sources.values():
+        for item in src_data:
+            all_names.add(item["name"])
+
+    merged = []
+    for name in sorted(all_names):
+        entry = {"name": name, "values": {}}
+        for src_label, src_data in sources.items():
+            for item in src_data:
+                if item["name"] == name:
+                    entry["values"][src_label] = item["net"]
+                    break
+        merged.append(entry)
+
+    return {"sources": sources, "merged": merged}
 
 
 def save_daily_data(sectors_info, date_str):
-    """保存板块数据到本地 CSV"""
     date_dir = os.path.join(PROJECT_ROOT, "data", date_str)
     os.makedirs(date_dir, exist_ok=True)
     pd.DataFrame(sectors_info).to_csv(os.path.join(date_dir, "sectors.csv"), index=False, encoding="utf-8-sig")

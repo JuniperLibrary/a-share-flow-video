@@ -8,6 +8,7 @@ def generate_video(
     sectors_info,
     date_str,
     fps=None,
+    sector_type="industry",
 ):
     """Generate Bloomberg Terminal-style sentiment flow video using Remotion.
 
@@ -18,19 +19,22 @@ def generate_video(
         sectors_info: list of dicts with 'name', 'net'
         date_str: 'YYYY-MM-DD'
         fps: frames per second (default 60)
+        sector_type: "industry" or "concept"
     """
     from remotion_renderer import FPS
 
     _fps = fps or FPS
 
-    print(f"[video] Remotion render: {len(sectors_info)} sectors @ {_fps}fps")
+    type_label = "行业" if sector_type == "industry" else "概念"
+    print(f"[video] Remotion render: {len(sectors_info)} {type_label} sectors @ {_fps}fps")
 
     output_dir = os.path.join(PROJECT_ROOT, 'output', date_str)
     os.makedirs(output_dir, exist_ok=True)
-    output_path = os.path.join(output_dir, '全天.mp4')
+    type_suffix = "" if sector_type == "industry" else f"_{sector_type}"
+    output_path = os.path.join(output_dir, f'全天{type_suffix}.mp4')
 
     try:
-        _remotion_render(sectors_info, date_str, output_path, fps=_fps)
+        _remotion_render(sectors_info, date_str, output_path, fps=_fps, sector_type=sector_type)
         print(f"视频已保存: {output_path}")
     except Exception as e:
         print(f"错误: Remotion 渲染失败: {e}", file=sys.stderr)

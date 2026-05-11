@@ -1,10 +1,51 @@
-# Python-generated files
+# Python
 __pycache__/
-*.py[oc]
+*.py[cod]
+*$py.class
+*.so
 build/
 dist/
 wheels/
-*.egg-info
+*.egg-info/
+.eggs/
+*.egg
 
 # Virtual environments
-.venv
+.venv/
+venv/
+env/
+.ENV
+
+# Node.js (Remotion)
+src/renderer/node_modules/
+src/renderer/.cache/
+src/renderer/dist/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Project specific
+data/
+output/
+*.mp4
+*.csv
+*.txt
+!src/templates/*.html
+
+# Logs
+*.log
+logs/
+
+# Config (含敏感信息)
+.env
+.env.local
+web_config.json

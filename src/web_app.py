@@ -18,7 +18,7 @@ _fetch_executor = ThreadPoolExecutor(max_workers=2)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import PROJECT_ROOT, SESSION_CONFIGS, AI_API_KEY, AI_BASE_URL, AI_MODEL
-from data_fetcher import fetch_industry_top_bottom, fetch_primary_data, fetch_historical_sectors, fetch_comparison_data, save_daily_data
+from data_fetcher import fetch_industry_top_bottom, fetch_concept_top_bottom, fetch_primary_data, fetch_historical_sectors, fetch_comparison_data, save_daily_data
 from video_generator import generate_video
 from copy_generator import generate_copywriting, generate_copywriting_ai
 from scheduler import scheduler
@@ -116,6 +116,15 @@ def read_sectors(date_str):
     return df.to_dict(orient='records')
 
 
+def read_sectors_by_type(date_str, sector_type):
+    type_suffix = "" if sector_type == "industry" else f"_{sector_type}"
+    p = os.path.join(DATA_DIR, date_str, f'sectors{type_suffix}.csv')
+    if not os.path.isfile(p):
+        return []
+    df = pd.read_csv(p)
+    return df.to_dict(orient='records')
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     return templates.TemplateResponse(request, "index.html", {
@@ -146,10 +155,16 @@ def api_dates():
 
 @app.get("/api/data/{date_str}")
 def api_data(date_str: str):
-    sectors = read_sectors(date_str)
+    industry_sectors = read_sectors_by_type(date_str, "industry")
+    concept_sectors = read_sectors_by_type(date_str, "concept")
     v = get_videos(date_str)
     c = get_copy(date_str)
-    return {"sectors": sectors or [], "videos": v, "copy": c}
+    return {
+        "industry": industry_sectors,
+        "concept": concept_sectors,
+        "videos": v,
+        "copy": c
+    }
 
 
 @app.get("/api/compare/{date_str}")
@@ -211,27 +226,48 @@ async def api_fetch(body: dict = Body(...)):
 
                 if date_str == today:
                     emit("log", "正在获取行业板块数据（同花顺优先）...")
-                    sectors = fetch_industry_top_bottom()
-                    if not sectors:
-                        emit("error", "未获取到任何行业板块数据，今日可能非交易日（周末/节假日），请确认日期后重试")
+                    industry_sectors = fetch_industry_top_bottom()
+                    inflow_count = sum(1 for s in industry_sectors if s.get("rank_group") == "inflow")
+                    outflow_count = len(industry_sectors) - inflow_count
+                    emit("log", f"行业板块获取完成：净流入 {inflow_count} + 净流出 {outflow_count} = {len(industry_sectors)} 个")
+
+                    emit("log", "正在获取概念板块数据（同花顺优先）...")
+                    concept_sectors = fetch_concept_top_bottom()
+                    inflow_count_c = sum(1 for s in concept_sectors if s.get("rank_group") == "inflow")
+                    outflow_count_c = len(concept_sectors) - inflow_count_c
+                    emit("log", f"概念板块获取完成：净流入 {inflow_count_c} + 净流出 {outflow_count_c} = {len(concept_sectors)} 个")
+
+                    if not industry_sectors and not concept_sectors:
+                        emit("error", "未获取到任何板块数据，今日可能非交易日（周末/节假日），请确认日期后重试")
                         return
-                    inflow_count = sum(1 for s in sectors if s.get("rank_group") == "inflow")
-                    outflow_count = len(sectors) - inflow_count
-                    emit("log", f"获取完成：净流入 TOP{inflow_count} + 净流出 TOP{outflow_count} = {len(sectors)} 个行业板块")
                     source = "realtime"
                 else:
                     emit("log", f"正在获取 {date_str} 历史行业数据...")
-                    sectors = fetch_historical_sectors(date_str)
-                    if not sectors:
+                    industry_sectors = fetch_historical_sectors(date_str, "industry")
+                    inflow_count = sum(1 for s in industry_sectors if s.get("net", 0) >= 0)
+                    outflow_count = len(industry_sectors) - inflow_count
+                    emit("log", f"历史行业: {len(industry_sectors)} 个")
+
+                    emit("log", f"正在获取 {date_str} 历史概念数据...")
+                    concept_sectors = fetch_historical_sectors(date_str, "concept")
+                    inflow_count_c = sum(1 for s in concept_sectors if s.get("net", 0) >= 0)
+                    outflow_count_c = len(concept_sectors) - inflow_count_c
+                    emit("log", f"历史概念: {len(concept_sectors)} 个")
+
+                    if not industry_sectors and not concept_sectors:
                         emit("error", f"{date_str} 无有效交易数据，该日期可能非交易日")
                         return
                     source = "historical"
 
-                emit("log", "保存数据到本地缓存...")
-                save_daily_data(sectors, date_str)
+                emit("log", "保存行业数据到本地缓存...")
+                save_daily_data(industry_sectors, date_str, "industry")
+                emit("log", "保存概念数据到本地缓存...")
+                save_daily_data(concept_sectors, date_str, "concept")
                 emit("log", "数据已保存")
                 emit("data", json.dumps({
-                    "sectors": sectors, "source": source
+                    "industry": industry_sectors,
+                    "concept": concept_sectors,
+                    "source": source
                 }, ensure_ascii=False))
             except Exception as e:
                 emit("error", str(e))
@@ -267,20 +303,24 @@ async def api_fetch(body: dict = Body(...)):
 async def api_generate(body: dict = Body(...)):
     date_str = body.get("date", datetime.now().strftime('%Y-%m-%d'))
     use_ai = body.get("copy_mode") == "ai"
+    sector_type = body.get("sector_type", "industry")
 
     async def stream():
         def emit(tp, text):
             return json.dumps({"type": tp, "text": text}, ensure_ascii=False) + "\n"
 
         try:
-            cache_path = os.path.join(DATA_DIR, date_str, 'sectors.csv')
+            type_suffix = "" if sector_type == "industry" else f"_{sector_type}"
+            cache_path = os.path.join(DATA_DIR, date_str, f'sectors{type_suffix}.csv')
             if not os.path.isfile(cache_path):
-                yield emit("log", f"❌ {date_str} 无数据，请先拉取")
-                yield emit("error", f"{date_str} 无数据，请先拉取")
+                type_label = "行业" if sector_type == "industry" else "概念"
+                yield emit("log", f"❌ {date_str} 无{type_label}数据，请先拉取")
+                yield emit("error", f"{date_str} 无{type_label}数据，请先拉取")
                 return
             sectors = pd.read_csv(cache_path).to_dict('records')
-            yield emit("log", f"✅ 已加载 {len(sectors)} 个板块")
-            yield emit("progress", f"已加载 {len(sectors)} 个板块")
+            type_label = "行业" if sector_type == "industry" else "概念"
+            yield emit("log", f"✅ 已加载 {len(sectors)} 个{type_label}板块")
+            yield emit("progress", f"已加载 {len(sectors)} 个{type_label}板块")
 
             vcfg = dict(DEFAULT_VIDEO_CONFIG)
             incoming = body.get("video_config")
@@ -293,16 +333,16 @@ async def api_generate(body: dict = Body(...)):
                 vcfg = load_video_config()
             yield emit("log", f"🎬 视频参数: {vcfg['fps']}fps · 900 帧（1x 线性速度） · {vcfg['width']}×{vcfg['height']}")
 
-            yield emit("log", f"▶️ 开始生成 {date_str} 全天视频...")
+            yield emit("log", f"▶️ 开始生成 {date_str} {type_label}全天视频...")
             yield emit("progress", "生成视频...")
-            generate_video(sectors, date_str, fps=vcfg['fps'])
-            yield emit("log", f"✅ 全天视频生成完成")
+            generate_video(sectors, date_str, fps=vcfg['fps'], sector_type=sector_type)
+            yield emit("log", f"✅ {type_label}全天视频生成完成")
 
             fn = generate_copywriting_ai if use_ai else generate_copywriting
             yield emit("log", f"✍️ 生成文案（{'AI' if use_ai else '模板'}模式）...")
             text = fn(sectors, date_str, 'full')
             sfx = "_ai" if use_ai else ""
-            with open(os.path.join(DATA_DIR, date_str, f'copy{sfx}_全天.txt'), 'w', encoding='utf-8') as f:
+            with open(os.path.join(DATA_DIR, date_str, f'copy{sfx}_全天{type_suffix}.txt'), 'w', encoding='utf-8') as f:
                 f.write(text)
             yield emit("log", f"✅ 文案已保存")
 
@@ -412,7 +452,7 @@ def serve_video(date_str: str, filename: str):
 
 def main():
     scheduler.start()
-    uvicorn.run(app, host="0.0.0.0", port=8084)
+    uvicorn.run(app, host="127.0.0.1", port=8084)
 
 
 if __name__ == '__main__':

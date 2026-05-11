@@ -47,19 +47,87 @@ a-share-flow-video/
 
 ### 1. 安装依赖
 
+#### Windows 环境配置
+
+**推荐：使用 uv 管理 Python 依赖**
+
+```powershell
+# 方法一：通过 pip 安装（推荐）
+pip install uv
+
+# 方法二：通过 winget 安装（PowerShell）
+winget install astral-sh.uv
+
+# 方法三：通过 PowerShell 脚本安装
+irm https://astral.sh/uv/install.ps1 | iex
+```
+
+安装后，在项目根目录执行：
+
 ```bash
-# Python 依赖
+# 同步 Python 依赖
 uv sync
 
 # Remotion 依赖（约 483MB）
-cd src/renderer && npm install && cd ../..
+cd src/renderer
+npm install
+cd ../..
+
+# 安装 Playwright 浏览器（同花顺爬虫需要）
+cd src/renderer
+npx playwright install chromium
+cd ../..
 ```
+
+#### Windows PowerShell
+
+```powershell
+# 安装 uv（任选一种方式）
+# 方式一：通过 pip
+pip install uv
+
+# 方式二：通过 winget
+winget install astral-sh.uv
+
+# 方式三：通过 PowerShell 脚本
+irm https://astral.sh/uv/install.ps1 | iex
+
+# 同步依赖
+uv sync
+
+# Playwright 浏览器
+cd src/renderer
+npx playwright install chromium
+cd ../..
+```
+
+#### macOS / Linux Terminal
+
+```bash
+# 安装 uv
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# 或通过 Homebrew
+brew install uv
+
+# 同步依赖
+uv sync
+
+# Playwright 浏览器
+cd src/renderer
+npx playwright install chromium
+cd ../..
+```
+
+> **注意**：
+> - 首次运行 `uv sync` 会自动创建虚拟环境并安装依赖，后续无需手动激活。
+> - 如果跳过 Playwright 安装，数据获取会自动降级到 AKShare（推荐配置）。
 
 ### 2. 启动 Web 界面（推荐）
 
 ```bash
 uv run python src/web_app.py
-# 浏览器打开 http://localhost:8000
+# 浏览器打开 http://localhost:8004
 ```
 
 ### 3. 命令行生成视频

@@ -15,6 +15,7 @@ export const BloombergVideo: React.FC = () => {
 
   const dateStr = inputProps.dateStr || '2026-05-11';
   const displayDate = inputProps.displayDate || '05-11';
+  const typeLabel = inputProps.typeLabel || '行业';
   const sectors = inputProps.sectors || [];
   const totalFrames = inputProps.totalFrames || durationInFrames;
 
@@ -22,7 +23,7 @@ export const BloombergVideo: React.FC = () => {
     <AbsoluteFill>
       <div style={{ transform: 'scale(2)', transformOrigin: 'top left', width: 1080, height: 1920 }}>
         <Background frame={frame} totalFrames={totalFrames} />
-        <Header displayDate={displayDate} />
+        <Header displayDate={displayDate} typeLabel={typeLabel} />
         <Particles frame={frame} />
         <Chart sectors={sectors} frame={frame} totalFrames={totalFrames} />
         <RankingPanel sectors={sectors} frame={frame} totalFrames={totalFrames} />

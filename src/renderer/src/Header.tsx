@@ -2,12 +2,13 @@ import React from 'react';
 
 interface HeaderProps {
   displayDate: string;
+  typeLabel: string;
 }
 
 const TITLE_CHARS = ['板', '块', '情', '绪', '流'];
 const CHAR_COLORS = ['#f87171', '#fb923c', '#fbbf24', '#4ade80', '#2dd4bf'];
 
-export const Header: React.FC<HeaderProps> = ({ displayDate }) => {
+export const Header: React.FC<HeaderProps> = ({ displayDate, typeLabel }) => {
   return (
     <div
       style={{
@@ -23,18 +24,43 @@ export const Header: React.FC<HeaderProps> = ({ displayDate }) => {
         justifyContent: 'center',
       }}
     >
-      {/* 日期 */}
+      {/* 类型标签 + 日期 */}
       <div
         style={{
-          color: '#8899aa',
-          fontSize: 30,
-          fontWeight: 400,
-          letterSpacing: 4,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 16,
           marginBottom: 8,
-          fontFamily: '"Helvetica Neue", Arial, sans-serif',
         }}
       >
-        {displayDate}
+        {/* 类型标签 */}
+        <div
+          style={{
+            color: '#4ade80',
+            fontSize: 22,
+            fontWeight: 500,
+            padding: '4px 12px',
+            borderRadius: 4,
+            backgroundColor: '#4ade8015',
+            border: '1px solid #4ade8033',
+            fontFamily: '"PingFang SC", "Microsoft YaHei", sans-serif',
+          }}
+        >
+          {typeLabel}
+        </div>
+
+        {/* 日期 */}
+        <div
+          style={{
+            color: '#8899aa',
+            fontSize: 30,
+            fontWeight: 400,
+            letterSpacing: 4,
+            fontFamily: '"Helvetica Neue", Arial, sans-serif',
+          }}
+        >
+          {displayDate}
+        </div>
       </div>
 
       {/* 板块情绪流 — 逐字彩色渐变 */}

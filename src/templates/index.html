@@ -170,6 +170,11 @@ tr:hover td { background:#f6f3ef; }
         <input type="text" id="sectorFilter" placeholder="搜索板块..." style="width:140px;padding:6px 10px;font-size:13px" oninput="filterSectors()">
       </div>
     </div>
+    <!-- 行业/概念 切换 tabs -->
+    <div class="tab-bar" style="margin-top:12px">
+      <div class="tab-btn active" id="tab-industry" onclick="switchSectorTab('industry',this)">🏭 行业板块</div>
+      <div class="tab-btn" id="tab-concept" onclick="switchSectorTab('concept',this)">💡 概念板块</div>
+    </div>
     <div class="table-wrap" style="margin-top:12px">
       <table>
         <thead><tr><th>时间</th><th>板块</th><th>主力资金净流入(亿)</th><th>趋势</th><th>来源</th></tr></thead>
@@ -216,6 +221,13 @@ tr:hover td { background:#f6f3ef; }
       <div class="form-group">
         <label>日期</label>
         <select id="genDate" style="min-width:130px" onchange="_lastGenDate=this.value"></select>
+      </div>
+      <div class="form-group">
+        <label>板块类型</label>
+        <select id="genSectorType" style="min-width:100px">
+          <option value="industry">🏭 行业板块</option>
+          <option value="concept">💡 概念板块</option>
+        </select>
       </div>
       <div class="form-group">
         <label>文案模式</label>
@@ -348,6 +360,9 @@ tr:hover td { background:#f6f3ef; }
 const API = '';
 let _lastDataDate = null;
 let _lastGenDate = null;
+let _currentSectorType = 'industry'; // 当前显示的行业/概念类型
+let _industrySectors = [];
+let _conceptSectors = [];
 const sessionLabelToKey = {
   {% for sid, sc in sessions.items() %}
     '{{ sc.title_suffix }}': '{{ sid }}',
@@ -477,9 +492,11 @@ async function fetchData() {
           const data = JSON.parse(msg.text);
           document.getElementById('fetchSource').value =
             data.source === 'cache' ? '本地缓存' :
-            data.source === 'realtime' ? 'AKShare 实时' : 'AKShare 历史';
-          renderSectors(data.sectors, document.getElementById('fetchDate').value);
-          status.textContent = '✅ 拉取成功';
+            data.source === 'realtime' ? '实时' : '历史';
+          _industrySectors = data.industry || [];
+          _conceptSectors = data.concept || [];
+          renderSectors(_currentSectorType === 'industry' ? _industrySectors : _conceptSectors, document.getElementById('fetchDate').value);
+          status.textContent = `✅ 拉取成功 (行业${_industrySectors.length}个, 概念${_conceptSectors.length}个)`;
           refreshDateList();
           refreshGenDateSelect();
         } else if (msg.type === 'error') {
@@ -522,6 +539,14 @@ function filterSectors() {
   rows.forEach(r => {
     r.style.display = q ? (r.cells[0].textContent.includes(q) ? '' : 'none') : '';
   });
+}
+
+function switchSectorTab(type, btn) {
+  _currentSectorType = type;
+  document.querySelectorAll('.tab-bar .tab-btn').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  const sectors = type === 'industry' ? _industrySectors : _conceptSectors;
+  renderSectors(sectors, document.getElementById('fetchDate').value);
 }
 
 // ── data comparison ──────────────────────────────────────────────
@@ -677,12 +702,13 @@ function selectDateItem(el, date) {
   document.querySelectorAll('.date-item').forEach(x => x.classList.remove('selected'));
   el.classList.add('selected');
   document.getElementById('fetchDate').value = date;
-  // load data for this date
   fetch('/api/data/' + date).then(r => r.json()).then(data => {
-    if (data.sectors && data.sectors.length) {
-      renderSectors(data.sectors, date);
+    _industrySectors = data.industry || [];
+    _conceptSectors = data.concept || [];
+    renderSectors(_currentSectorType === 'industry' ? _industrySectors : _conceptSectors, date);
+    if (_industrySectors.length || _conceptSectors.length) {
       document.getElementById('fetchSource').value = '本地缓存';
-      document.getElementById('fetchStatus').textContent = '📂 已缓存数据';
+      document.getElementById('fetchStatus').textContent = `📂 已缓存数据 (行业${_industrySectors.length}个, 概念${_conceptSectors.length}个)`;
     }
   });
 }
@@ -741,10 +767,11 @@ async function generateVideo() {
   const date = document.getElementById('genDate').value;
   _lastGenDate = date;
   const copyMode = document.getElementById('genCopyMode').value;
+  const sectorType = document.getElementById('genSectorType').value;
   if (!date) { alert('请选择日期'); return; }
   if (!validateVideoParams()) return;
 
-  // 读取本次生成的视频参数
+  const typeLabel = sectorType === 'industry' ? '行业' : '概念';
   const videoConfig = {
     fps: parseInt(document.getElementById('genFps').value) || 60,
     width: parseInt(document.getElementById('genWidth').value) || 2160,
@@ -758,7 +785,7 @@ async function generateVideo() {
   const gl = document.getElementById('genLog');
   btn.disabled = true;
   status.className = 'running';
-  st.textContent = '⏳ 正在生成...';
+  st.textContent = `⏳ 正在生成${typeLabel}视频...`;
   pt.textContent = '';
   gl.innerHTML = '';
   gl.style.display = 'none';
@@ -766,7 +793,7 @@ async function generateVideo() {
   try {
     const res = await fetch('/api/generate', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({date, copy_mode: copyMode, video_config: videoConfig})
+      body: JSON.stringify({date, copy_mode: copyMode, sector_type: sectorType, video_config: videoConfig})
     });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

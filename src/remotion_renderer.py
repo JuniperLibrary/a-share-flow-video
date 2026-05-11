@@ -14,6 +14,7 @@ def render_video(
     date_str: str,
     output_path: str,
     fps: int = FPS,
+    sector_type: str = "industry",
 ) -> str:
     """Render Bloomberg-style video using Remotion.
 
@@ -23,6 +24,7 @@ def render_video(
         output_path: absolute path for output mp4
         fps: frames per second (default 60). Only affects smoothness,
              curve animation speed is controlled by TOTAL_FRAMES.
+        sector_type: "industry" or "concept"
 
     Returns:
         output_path on success
@@ -34,10 +36,14 @@ def render_video(
     dt = datetime.strptime(date_str, "%Y-%m-%d")
     display_date = dt.strftime("%m-%d")
 
+    type_label = "行业" if sector_type == "industry" else "概念"
+
     props = json.dumps({
         "dateStr": date_str,
         "displayDate": display_date,
         "totalFrames": TOTAL_FRAMES,
+        "sectorType": sector_type,
+        "typeLabel": type_label,
         "sectors": [
             {
                 "name": s["name"],
@@ -88,13 +94,13 @@ def render_video(
 if __name__ == "__main__":
     # Quick test with fake data
     test_sectors = [
-        {"name": "机器人", "net": 42.5, "matched_name": "机器人概念", "source": "concept"},
-        {"name": "AI应用", "net": 28.3, "matched_name": "AI应用", "source": "concept"},
-        {"name": "半导体", "net": 16.2, "matched_name": "半导体概念", "source": "concept"},
-        {"name": "CPO", "net": 12.1, "matched_name": "共封装光学(CPO)", "source": "concept"},
-        {"name": "军工", "net": -8.5, "matched_name": "军工", "source": "concept"},
-        {"name": "白酒", "net": -18.2, "matched_name": "白酒概念", "source": "concept"},
+        {"name": "机器人", "net": 42.5, "color": "#00F0FF"},
+        {"name": "AI应用", "net": 28.3, "color": "#FFB347"},
+        {"name": "半导体", "net": 16.2, "color": "#7AA2FF"},
+        {"name": "CPO", "net": 12.1, "color": "#00FFA8"},
+        {"name": "军工", "net": -8.5, "color": "#FF6B8A"},
+        {"name": "白酒", "net": -18.2, "color": "#FFD700"},
     ]
-    out = "/tmp/test_bloomberg.mp4"
-    render_video(test_sectors, "2026-05-11", out)
+    out = "E:/dingchuan/a-share-flow-video/output/test_concept.mp4"
+    render_video(test_sectors, "2026-05-11", out, sector_type="concept")
     print(f"Test video: {out}")

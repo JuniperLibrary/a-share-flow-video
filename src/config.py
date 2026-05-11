@@ -7,8 +7,8 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIDTH, HEIGHT = 2160, 3840  # 4K 竖屏 9:16
 FPS = 60
 
-# 行业板块 TOP N 参数
-TOP_COUNT = 10  # 净流入 TOP10 + 净流出 TOP10 = 20 个板块
+# 指定板块数量
+TOP_COUNT = 20  # 保留此常量，暂未使用
 
 # AI 文案生成，从环境变量读取，兼容 OpenAI 协议
 #   OPENAI_API_KEY=sk-xxx

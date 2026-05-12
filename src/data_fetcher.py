@@ -55,33 +55,41 @@ TARGET_CONCEPTS = [
 ]
 
 
-# ── 东方财富 ─────────────────────────────────────────────────────
+# ── 东方财富 H5 资金流 (curl_cffi 绕过 WAF) ──────────────────────
 
 def _fetch_em_sectors(sector_type="industry"):
-    """Fetch all sectors from East Money API (主力净流入 f62)."""
-    import urllib.request
-    import urllib.parse
-    import json
+    """Fetch all sectors from East Money H5 API (主力净流入 f62).
+    
+    Uses curl_cffi to impersonate Chrome TLS fingerprint and bypass WAF.
+    Endpoint: https://emdatah5.eastmoney.com/dc/ZJLX/getZDYLBData
+    """
+    try:
+        from curl_cffi import requests as cffi_requests
+    except ImportError:
+        print("  [警告] 未安装 curl_cffi，请运行: pip install curl_cffi")
+        return None
 
     label = "行业" if sector_type == "industry" else "概念"
     fs = "m:90+t:2" if sector_type == "industry" else "m:90+t:3"
+    
+    url = "https://emdatah5.eastmoney.com/dc/ZJLX/getZDYLBData"
+    params = {
+        "fields": "f12,f14,f62",
+        "pn": 1,
+        "pz": 500,
+        "fid": "f62",
+        "po": 1,
+        "fs": fs,
+        "ut": "b2884a393a59ad64002292a3e90d46a5",
+    }
+    headers = {
+        "Referer": "https://emdatah5.eastmoney.com/dc/zjlx/index",
+    }
 
     try:
-        params = {
-            "pn": 1, "pz": 500, "po": 1, "np": 1, "fltt": 2, "invt": 2,
-            "fid": "f62", "fs": fs, "fields": "f12,f14,f62",
-        }
-        query_string = urllib.parse.urlencode(params)
-        url = f"https://push2.eastmoney.com/api/qt/clist/get?{query_string}"
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            "Referer": "https://data.eastmoney.com/",
-            "Accept": "application/json",
-        }
-
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=15) as response:
-            data = json.loads(response.read().decode("utf-8"))
+        resp = cffi_requests.get(url, params=params, headers=headers, impersonate="chrome120", timeout=15)
+        resp.raise_for_status()
+        data = resp.json()
 
         if data.get("data") and data["data"].get("diff"):
             diffs = data["data"]["diff"]
@@ -93,10 +101,10 @@ def _fetch_em_sectors(sector_type="industry"):
                     rows.append({"名称": name, "净额": round(float(net_yuan) / 1e8, 2)})
             if rows:
                 df = pd.DataFrame(rows)
-                print(f"  [东方财富] {label}板块获取成功: {len(df)} 条")
+                print(f"  [东方财富 H5] {label}板块获取成功: {len(df)} 条")
                 return df
     except Exception as e:
-        print(f"  [东方财富] {label}板块获取失败: {e}")
+        print(f"  [东方财富 H5] {label}板块获取失败: {e}")
     return None
 
 

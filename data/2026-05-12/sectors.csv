@@ -1,0 +1,17 @@
+﻿name,net,color,source,rank_group
+电网设备,27.74,#00F0FF,industry,inflow
+电池,-86.73,#BB9AF7,industry,outflow
+软件开发,-53.83,#FF7B7B,industry,outflow
+半导体,-75.18,#9ECE6A,industry,outflow
+小金属,-37.79,#7DCFFF,industry,outflow
+消费电子,-50.79,#FF9E64,industry,outflow
+通信服务,-30.34,#89DCEB,industry,outflow
+通信设备,-46.07,#00F0FF,industry,outflow
+军工电子,-31.55,#FFB347,industry,outflow
+自动化设备,-24.69,#7AA2FF,industry,outflow
+光伏设备,-2.89,#00FFA8,industry,outflow
+白酒,-21.18,#FF6B8A,industry,outflow
+能源金属,-19.27,#FFD700,industry,outflow
+化学制药,-14.69,#BB9AF7,industry,outflow
+银行,-13.45,#FF7B7B,industry,outflow
+贵金属,-0.90,#9ECE6A,industry,outflow

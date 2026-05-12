@@ -1,6 +1,6 @@
 # 板块情绪流 — A股资金流向视频生成器
 
-使用 AKShare 真实资金流向数据，生成 Bloomberg Terminal × TradingView × 科技电影 HUD 风格的 9:16 竖屏情绪流动可视化视频。
+使用东方财富真实资金流向数据，生成 Bloomberg Terminal × TradingView × 科技电影 HUD 风格的 9:16 竖屏情绪流动可视化视频。
 
 ## 项目结构
 
@@ -9,13 +9,13 @@ a-share-flow-video/
 ├── pyproject.toml              # uv 项目配置（Python 依赖）
 ├── uv.lock                     # 依赖锁定文件
 ├── src/
-│   ├── config.py               # 共享常量（板块配色、视频参数）
-│   ├── data_fetcher.py         # 数据层（AKShare 实时/历史、同花顺爬虫）
+│   ├── config.py               # 共享常量（视频参数、AI 配置）
+│   ├── data_fetcher.py         # 数据层（curl_cffi 东方财富 H5 API）
 │   ├── video_generator.py      # Remotion 渲染入口（兼容调度器）
 │   ├── remotion_renderer.py    # Python → Remotion 桥接（JSON props + npx）
 │   ├── copy_generator.py       # 文案层（模板/AI 小红书文案生成）
 │   ├── main.py                 # CLI 入口
-│   ├── web_app.py              # Web 入口（FastAPI + 数据对比面板）
+│   ├── web_app.py              # Web 入口（FastAPI + SSE 流式响应）
 │   ├── scheduler.py            # 定时调度器
 │   ├── renderer/               # Remotion 前端项目
 │   │   ├── package.json
@@ -35,12 +35,14 @@ a-share-flow-video/
 │       └── index.html          # Web 前端页面
 ├── data/
 │   └── YYYY-MM-DD/
-│       ├── sectors.csv         # 板块资金流向数据
-│       └── copy_全天.txt       # 小红书文案
+│       ├── sectors.csv         # 行业板块资金流向数据
+│       └── sectors_concept.csv # 概念板块资金流向数据
 ├── output/
 │   └── YYYY-MM-DD/
-│       └── 全天.mp4            # 9:16 竖屏视频
-└── web_config.json             # Web 视频参数配置
+│       ├── 全天.mp4            # 行业板块 9:16 竖屏视频
+│       ├── 全天_tv.mp4         # 行业板块 16:9 横屏视频
+│       └── 全天_concept.mp4    # 概念板块 9:16 竖屏视频
+└── .env                        # AI API 配置（OPENAI_API_KEY 等）
 ```
 
 ## 快速开始
@@ -52,13 +54,11 @@ a-share-flow-video/
 **推荐：使用 uv 管理 Python 依赖**
 
 ```powershell
-# 方法一：通过 pip 安装（推荐）
+# 安装 uv（任选一种方式）
 pip install uv
-
-# 方法二：通过 winget 安装（PowerShell）
+# 或
 winget install astral-sh.uv
-
-# 方法三：通过 PowerShell 脚本安装
+# 或
 irm https://astral.sh/uv/install.ps1 | iex
 ```
 
@@ -68,36 +68,9 @@ irm https://astral.sh/uv/install.ps1 | iex
 # 同步 Python 依赖
 uv sync
 
-# Remotion 依赖（约 483MB）
+# Remotion 依赖
 cd src/renderer
 npm install
-cd ../..
-
-# 安装 Playwright 浏览器（同花顺爬虫需要）
-cd src/renderer
-npx playwright install chromium
-cd ../..
-```
-
-#### Windows PowerShell
-
-```powershell
-# 安装 uv（任选一种方式）
-# 方式一：通过 pip
-pip install uv
-
-# 方式二：通过 winget
-winget install astral-sh.uv
-
-# 方式三：通过 PowerShell 脚本
-irm https://astral.sh/uv/install.ps1 | iex
-
-# 同步依赖
-uv sync
-
-# Playwright 浏览器
-cd src/renderer
-npx playwright install chromium
 cd ../..
 ```
 
@@ -106,28 +79,25 @@ cd ../..
 ```bash
 # 安装 uv
 curl -LsSf https://astral.sh/uv/install.sh | sh
-
 # 或通过 Homebrew
 brew install uv
 
 # 同步依赖
 uv sync
 
-# Playwright 浏览器
-cd src/renderer
-npx playwright install chromium
-cd ../..
+# Remotion 依赖
+cd src/renderer && npm install && cd ../..
 ```
 
 > **注意**：
-> - 首次运行 `uv sync` 会自动创建虚拟环境并安装依赖，后续无需手动激活。
-> - 如果跳过 Playwright 安装，数据获取会自动降级到 AKShare（推荐配置）。
+> - 首次运行 `uv sync` 会自动创建虚拟环境并安装依赖
+> - 数据获取使用 `curl_cffi`，无需安装 Playwright 浏览器
 
 ### 2. 启动 Web 界面（推荐）
 
 ```bash
 uv run python src/web_app.py
-# 浏览器打开 http://localhost:8004
+# 浏览器打开 http://localhost:8084
 ```
 
 ### 3. 命令行生成视频
@@ -136,27 +106,26 @@ uv run python src/web_app.py
 # 当天数据
 uv run python src/main.py
 
-# 指定日期
-uv run python src/main.py 2026-05-07
-
-# AI 模式（需设置 OPENAI_API_KEY）
-OPENAI_API_KEY=sk-xxx uv run python src/main.py --ai 2026-05-07
+# 指定日期（使用缓存数据）
+uv run python src/main.py 2026-05-12
 ```
 
 ### 4. 输出内容
 
-以 2026-05-07 为例：
+以 2026-05-12 为例：
 
 | 输出 | 路径 | 说明 |
 |---|---|---|
-| 全天视频 | `output/2026-05-07/全天.mp4` | 9:16 竖屏，1080×1920，30fps，10s |
-| 板块数据 | `data/2026-05-07/sectors.csv` | 板块资金流向 |
-| 全天文案 | `data/2026-05-07/copy_全天.txt` | 小红书风格分析文案 |
+| 行业视频 (9:16) | `output/2026-05-12/全天.mp4` | 竖屏，1080×1920，30fps |
+| 行业视频 (16:9) | `output/2026-05-12/全天_tv.mp4` | 横屏，1920×1080，30fps |
+| 概念视频 (9:16) | `output/2026-05-12/全天_concept.mp4` | 竖屏，1080×1920，30fps |
+| 行业数据 | `data/2026-05-12/sectors.csv` | 行业板块资金流向 |
+| 概念数据 | `data/2026-05-12/sectors_concept.csv` | 概念板块资金流向 |
 
 ## 视频效果
 
-- **尺寸**：1080×1920 (9:16 竖屏)
-- **时长**：10 秒
+- **尺寸**：1080×1920 (9:16 竖屏) / 1920×1080 (16:9 横屏)
+- **时长**：30 秒
 - **帧率**：30fps
 - **渲染引擎**：Remotion (React + TypeScript + SVG)
 - **视觉风格**：Bloomberg Terminal / 深蓝黑 HUD / 柔和霓虹曲线
@@ -168,8 +137,8 @@ OPENAI_API_KEY=sk-xxx uv run python src/main.py --ai 2026-05-07
 | **背景** | 深蓝黑渐变 + HUD 科技网格 + 雷达扫描弧线 + 中央辉光 |
 | **曲线** | SVG 二次贝塞尔插值，三层渲染（外发光/内发光/主线） |
 | **主线识别** | 主力资金净流入绝对值最大的板块自动增强发光、加粗线条、放大标签 |
-| **排行榜** | 右侧 TOP10 逐行显现，绿涨红跌，等宽数字排版 |
-| **事件通知** | Bloomberg 风格底部弹出（开盘/最强/最弱/收盘） |
+| **排行榜** | 右侧双组 TOP10（净流入↑ + 净流出↓）逐行显现 |
+| **事件通知** | Bloomberg 风格底部弹出（开盘/主线确认/午后拉升/尾盘加速） |
 | **粒子系统** | 80 粒子上浮，确定性种子随机，600 帧循环 |
 | **动画缓动** | 三次缓入缓出，曲线实时生长 |
 
@@ -178,28 +147,38 @@ OPENAI_API_KEY=sk-xxx uv run python src/main.py --ai 2026-05-07
 脚本按以下优先级获取板块资金流向数据：
 
 1. **本地缓存**：`data/YYYY-MM-DD/sectors.csv` → 直接加载
-2. **当天实时**：AKShare `stock_fund_flow_concept(symbol="即时")` 接口
-3. **历史日期**：逐板块调用 `stock_concept_fund_flow_hist` 历史接口
-4. **同花顺爬虫**：Playwright 抓取 `data.10jqka.com.cn` 作为对比来源
+2. **东方财富 H5 API**：`curl_cffi` 模拟 Chrome TLS 指纹请求 `emdatah5.eastmoney.com/dc/ZJLX/getZDYLBData`
+3. **历史日期**：仅支持缓存数据，东方财富 API 仅提供实时数据
 
-### 数据对比验证
+### 数据源说明
 
-Web 界面提供数据对比功能，可从多个来源交叉验证板块主力资金净流入数据：
+| 来源 | 类型 | 字段 | 说明 |
+|---|---|---|---|
+| 东方财富 H5 | 行业/概念 | f62 (主力净流入) | 使用 curl_cffi 绕过 WAF，稳定可靠 |
 
-- 缓存数据 / AKShare 实时 / 同花顺爬虫 逐板块对比
-- 一键替换任意来源数值
-- 手动输入自定义值（600ms 防抖自动保存）
+### Web API 接口
+
+| 端点 | 方法 | 说明 |
+|---|---|---|
+| `/api/fetch` | POST | 拉取板块数据（支持 `force=true` 跳过缓存） |
+| `/api/generate` | POST | 生成视频 + 文案（SSE 流式进度） |
+| `/api/dates` | GET | 获取所有可用日期列表 |
+| `/api/data/{date}` | GET | 获取指定日期板块数据 |
+| `/api/config` | GET/POST | AI 配置读写 |
+| `/api/optimize-copy` | POST | 重新生成 AI 文案 |
+| `/api/scheduler` | GET/POST | 调度器状态/配置 |
+| `/api/scheduler/run-now` | POST | 手动触发立即执行 |
 
 ## Web 界面
 
-启动后访问 `http://localhost:8000`：
+启动后访问 `http://localhost:8084`：
 
 | 面板 | 功能 |
 |---|---|
 | **数据** | 选择日期拉取数据、板块资金流向表格、搜索过滤 |
-| **生成** | 选择日期/文案模式，触发视频 + 文案生成 |
+| **生成** | 选择日期/板块类型/文案模式，触发视频 + 文案生成 |
 | **预览** | 查看已生成视频、模板/AI 文案 |
-| **配置** | OpenAI API Key、视频参数（帧率/时长/分辨率） |
+| **配置** | OpenAI API Key、调度器设置 |
 
 ## 文案生成
 
@@ -208,34 +187,30 @@ Web 界面提供数据对比功能，可从多个来源交叉验证板块主力�
 | **模板** | 规则模板，基于数据统计自动生成 |
 | **AI** | 调用 LLM API 生成（需设置 `OPENAI_API_KEY`） |
 
-环境变量配置：
+环境变量配置（`.env`）：
 
 ```bash
-export OPENAI_API_KEY=sk-xxx
-export OPENAI_BASE_URL=https://api.openai.com/v1  # 可选，兼容其他 API
-export AI_MODEL=gpt-4o-mini                        # 可选
+OPENAI_API_KEY=sk-xxx
+OPENAI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+AI_MODEL=qwen3.6-plus
 ```
-
-AI 文案保存为 `copy_ai_全天.txt`，模板文案保存为 `copy_全天.txt`，两者共存不覆盖。
 
 ## 配置
 
 ### 视频参数（`src/config.py`）
 
 ```python
-FPS = 30          # 帧率
-DURATION = 10     # 视频时长（秒）
-WIDTH = 1080      # 宽度
-HEIGHT = 1920     # 高度
+WIDTH, HEIGHT = 2160, 3840  # 4K 竖屏 9:16
+FPS = 60                     # 帧率
 ```
 
 ### 板块配色
 
-颜色在 `src/remotion_renderer.py` 定义，传递给 Remotion 组件渲染。使用低饱和霓虹色系。
+颜色在 `src/data_fetcher.py` 的 `COLOR_PALETTE` 定义，使用低饱和霓虹色系。
 
-### Web 视频参数（`web_config.json`）
+### 指定板块列表
 
-在 Web 配置页面或直接编辑 `web_config.json` 调整帧率/时长/分辨率。
+在 `src/data_fetcher.py` 中定义 `TARGET_INDUSTRIES` 和 `TARGET_CONCEPTS`，不足 `MIN_SECTOR_COUNT`（默认 20）时自动补充热门板块。
 
 ## 渲染管线
 
@@ -251,7 +226,8 @@ Python (sectors_info)
 
 ```python
 from remotion_renderer import render_video
-render_video(sectors_info, date_str, output_path, fps=30, duration=10)
+render_video(sectors_info, date_str, output_path, 
+             sector_type="industry", events=events, format="mobile")
 ```
 
 等价 CLI：
@@ -259,8 +235,10 @@ render_video(sectors_info, date_str, output_path, fps=30, duration=10)
 ```bash
 cd src/renderer
 npx remotion render src/index.ts BloombergVideo out.mp4 \
-  --props='{"dateStr":"2026-05-11",...}' --overwrite
+  --props='{"dateStr":"2026-05-12",...}' --overwrite
 ```
+
+> **Windows 注意**：Remotion 需要本地 Chrome 浏览器，会自动检测 `C:\Program Files\Google\Chrome\Application\chrome.exe`，避免下载 Chrome Headless Shell 被墙。
 
 ## 依赖管理
 
@@ -272,8 +250,8 @@ cd src/renderer && npm install    # 安装前端依赖
 
 ## 数据来源
 
-- **AKShare**：开源财经数据接口库
-- **东方财富 / 同花顺**：概念板块资金流向数据
+- **东方财富 H5 API**：`emdatah5.eastmoney.com/dc/ZJLX/getZDYLBData`，行业/概念板块主力净流入（f62）
+- **curl_cffi**：模拟 Chrome TLS 指纹，绕过 WAF 拦截，解决 ECONNRESET 问题
 
 ## License
 

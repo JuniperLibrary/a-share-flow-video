@@ -526,3 +526,23 @@ def save_daily_data(sectors_info, date_str, sector_type="industry"):
     type_suffix = "" if sector_type == "industry" else f"_{sector_type}"
     pd.DataFrame(sectors_info).to_csv(os.path.join(date_dir, f"sectors{type_suffix}.csv"), index=False, encoding="utf-8-sig")
     print(f"  数据已保存到 {date_dir}/sectors{type_suffix}.csv")
+
+
+def fetch_all_sectors(sector_type="industry"):
+    """同时获取行业+概念板块数据，用于事件分析"""
+    if sector_type == "industry":
+        industry_df = fetch_primary_data("industry")
+        concept_df = fetch_primary_data("concept")
+    else:
+        industry_df = fetch_primary_data("industry")
+        concept_df = fetch_primary_data("concept")
+    
+    industry_sectors = []
+    if industry_df is not None and not industry_df.empty:
+        industry_sectors = fetch_sectors_top_bottom(industry_df, sector_type="industry")
+    
+    concept_sectors = []
+    if concept_df is not None and not concept_df.empty:
+        concept_sectors = fetch_sectors_top_bottom(concept_df, sector_type="concept")
+    
+    return industry_sectors, concept_sectors

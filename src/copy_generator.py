@@ -126,7 +126,7 @@ def generate_copywriting_ai(sectors_info, date_str, session):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=120) as resp:
             result = json.loads(resp.read())
         return result["choices"][0]["message"]["content"]
     except urllib.error.HTTPError as e:

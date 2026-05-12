@@ -237,6 +237,13 @@ tr:hover td { background:#f6f3ef; }
         </select>
       </div>
       <div class="form-group">
+        <label>输出格式</label>
+        <select id="genFormat" style="min-width:100px">
+          <option value="mobile">📱 App (9:16)</option>
+          <option value="tv">📺 TV (16:9)</option>
+        </select>
+      </div>
+      <div class="form-group">
         <label>&nbsp;</label>
         <button class="btn btn-primary" id="genBtn" onclick="generateVideo()">🚀 生成</button>
       </div>
@@ -768,10 +775,12 @@ async function generateVideo() {
   _lastGenDate = date;
   const copyMode = document.getElementById('genCopyMode').value;
   const sectorType = document.getElementById('genSectorType').value;
+  const format = document.getElementById('genFormat').value;
   if (!date) { alert('请选择日期'); return; }
   if (!validateVideoParams()) return;
 
   const typeLabel = sectorType === 'industry' ? '行业' : '概念';
+  const formatLabel = format === 'mobile' ? 'App' : 'TV';
   const videoConfig = {
     fps: parseInt(document.getElementById('genFps').value) || 60,
     width: parseInt(document.getElementById('genWidth').value) || 2160,
@@ -785,7 +794,7 @@ async function generateVideo() {
   const gl = document.getElementById('genLog');
   btn.disabled = true;
   status.className = 'running';
-  st.textContent = `⏳ 正在生成${typeLabel}视频...`;
+  st.textContent = `⏳ 正在生成${formatLabel}${typeLabel}视频...`;
   pt.textContent = '';
   gl.innerHTML = '';
   gl.style.display = 'none';
@@ -793,7 +802,7 @@ async function generateVideo() {
   try {
     const res = await fetch('/api/generate', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({date, copy_mode: copyMode, sector_type: sectorType, video_config: videoConfig})
+      body: JSON.stringify({date, copy_mode: copyMode, sector_type: sectorType, format, video_config: videoConfig})
     });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -880,8 +889,9 @@ async function loadPreview() {
     html += `<div class="page-preview" id="preview-${s}" style="display:${i===0?'block':'none'}">`;
     html += '<div style="display:flex;gap:20px;flex-wrap:wrap">';
     if (v) {
+      const fmtLabel = s.includes('_tv') ? '📺 TV (16:9)' : '📱 App (9:16)';
       html += `<div class="video-card"><video src="/output/${date}/${v}" controls></video>
-        <div class="vlabel">${s}</div>
+        <div class="vlabel">${fmtLabel}</div>
         <div class="vmeta">${date}</div></div>`;
     }
     html += '<div style="flex:1;min-width:280px">';

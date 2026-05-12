@@ -38,6 +38,18 @@
 - 删除 `data_fetcher.py` 的概念映射/匹配逻辑，简化数据获取
 - 排行榜分两组：净流入 TOP10（绿色↑）+ 净流出 TOP10（红色↓）
 - 颜色动态分配：净流入用色板前半段，净流出用后半段
+- **（最新）10项核心优化完成**：
+  1. Negative Compression System：负值区域非线性压缩（0~-80放大，-80~-300压缩）
+  2. Bearish Flow Mode：空头市场自动下移零轴、强化资金撤退氛围
+  3. Timeline 精简：只保留3~5个关键事件（开盘异动/主线确认/午后拉升/尾盘加速）
+  4. 排行榜优化：TOP10展示，强化市场主线
+  5. Visibility Priority System：TOP3高亮/TOP4-8弱化/其余微弱背景线
+  6. Event-Link System：事件触发时对应曲线自动pulse/glow/focus
+  7. Market Sentiment Color System：市场情绪色温变化（弱势偏冷/升温提亮/尾盘暖色）
+  8. 机构化标题："板块情绪流"5字渐变 + "主力资金净流入（亿）"副标题
+  9. 实时监控感：scan line / live pulse / blinking LIVE indicator / HUD动态刷新
+  10. 移动端(9:16) + TV端(16:9)双格式适配，自动同时生成
+- **修复**：event_analyzer.py 重复 except 块已清理
 
 ### In Progress
 - (none)
@@ -68,8 +80,9 @@
 - **数据源改为行业板块**（同花顺行业资金流/AKShare），不再是概念板块
 - **数据是动态 TOP10 + TOP10**，不再有固定 sector 列表
 - Remotion 入口：`src/renderer/src/index.ts` → `Root.tsx` → `BloombergVideo.tsx`
-- Python 调用方式：`remotion_renderer.render_video(sectors_info, date_str, output_path)`
-  - → `npx remotion render src/index.ts BloombergVideo out.mp4 --props='{...}' --overwrite`
+- Python 调用方式：`remotion_renderer.render_video(sectors_info, date_str, output_path, format='mobile'|'tv')`
+  - → `npx remotion render src/index.ts BloombergVideo out.mp4 --props='{...}' --overwrite`（移动端 1080×1920）
+  - → `npx remotion render src/index.ts BloombergVideoTV out_tv.mp4 --props='{...}' --overwrite`（TV端 1920×1080）
 - 数据传递路径：Python (sectors_info) → JSON props → Remotion `getInputProps()` → 各组件
 - 曲线数据在 JS 中用种子随机生成，保证可复现
 - 事件通知 4 个：开盘 (2%)、最强板块 (35%)、最弱板块 (60%)、收盘 (92%)
@@ -79,16 +92,19 @@
 - `RENDERER_DIR = src/renderer/`，remotion 配置在 `package.json` 中
 - `config.py` 只保留 FPS / DURATION / WIDTH / HEIGHT / TOP_COUNT
 - `main.py` 不再分时段，`_generate_all` 只生成一个全天视频
+- **双格式输出**：每次运行同时生成移动端(9:16)和TV端(16:9)两个视频
 
 ## Relevant Files
-- **src/renderer/src/** (Remotion 项目，7 个组件):
+- **src/renderer/src/** (Remotion 项目，9 个组件):
   - `BloombergVideo.tsx` — 主组合组件，编排所有图层
   - `Background.tsx` — 深蓝黑渐变背景 + HUD 网格 + 雷达扫描 + 中央辉光
-  - `Header.tsx` — 日期 + "板块情绪流" 5 字彩色渐变
+  - `Header.tsx` — 日期 + "板块情绪流" 5 字彩色渐变 + LIVE 指示器
   - `Chart.tsx` — SVG 曲线图表：网格/零轴/曲线/端点/标签，主线识别
   - `RankingPanel.tsx` — 右侧双组排行榜（净流入 TOP10 + 净流出 TOP10）
   - `Events.tsx` — Bloomberg 风格底部事件通知系统
   - `Particles.tsx` — 80 粒子循环上浮系统
+  - `Timeline.tsx` — 时间线关键事件（3-5个）
+  - `Ticker.tsx` — 底部滚动资金流资讯
   - `types.ts` / `Root.tsx` / `index.ts`
 - **src/remotion_renderer.py** — Python → Remotion 桥接
 - **src/video_generator.py** — 轻量包装器，兼容 main.py/scheduler.py/web_app.py

@@ -2,11 +2,128 @@ import json
 import os
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 RENDERER_DIR = Path(__file__).parent / "renderer"
-FPS = 60
-TOTAL_FRAMES = 900  # 固定总帧数，曲线 1x 线性速度
+FPS = 30
+TOTAL_FRAMES = 900
+
+
+def generate_dynamic_timeline_events(sectors_info: list[dict]) -> list[dict]:
+    sorted_sectors = sorted(sectors_info, key=lambda x: abs(x.get("net", 0)), reverse=True)
+    top_in = [s for s in sorted_sectors if s.get("net", 0) > 0][:3]
+    top_out = [s for s in sorted_sectors if s.get("net", 0) < 0][:3]
+    total_net = sum(s.get("net", 0) for s in sectors_info)
+    inflow_count = sum(1 for s in sectors_info if s.get("net", 0) > 0)
+    outflow_count = len(sectors_info) - inflow_count
+
+    events = []
+
+    events.append({
+        "time": "09:35",
+        "timeMinutes": 5,
+        "sector": "市场",
+        "title": "A股开盘异动",
+        "description": f"资金流向{'分化明显' if inflow_count > 0 and outflow_count > 0 else '单边流入' if total_net > 0 else '单边流出'}",
+        "sentiment": "positive" if total_net > 0 else "negative",
+    })
+
+    if top_in:
+        s = top_in[0]
+        events.append({
+            "time": "10:15",
+            "timeMinutes": 85,
+            "sector": s["name"],
+            "title": f"{s['name']}资金持续流入",
+            "description": f"净流入{s['net']:.1f}亿，板块情绪升温",
+            "sentiment": "positive",
+        })
+
+    if len(top_in) > 1:
+        s = top_in[1]
+        events.append({
+            "time": "11:00",
+            "timeMinutes": 130,
+            "sector": s["name"],
+            "title": f"{s['name']}震荡上行",
+            "description": f"资金净流入{s['net']:.1f}亿",
+            "sentiment": "positive",
+        })
+
+    if top_in:
+        s = top_in[0]
+        events.append({
+            "time": "13:15",
+            "timeMinutes": 225,
+            "sector": s["name"],
+            "title": f"{s['name']}资金加速流入",
+            "description": f"净流入突破{abs(s['net']):.0f}亿",
+            "sentiment": "positive",
+        })
+
+    if top_out:
+        s = top_out[0]
+        events.append({
+            "time": "14:10",
+            "timeMinutes": 310,
+            "sector": s["name"],
+            "title": f"{s['name']}承压调整",
+            "description": f"净流出{abs(s['net']):.1f}亿，资金离场",
+            "sentiment": "negative",
+        })
+
+    sentiment_desc = "偏多" if inflow_count > outflow_count else "偏空" if outflow_count > inflow_count else "均衡"
+    events.append({
+        "time": "14:45",
+        "timeMinutes": 345,
+        "sector": "市场",
+        "title": f"市场情绪{sentiment_desc}",
+        "description": f"净流入{inflow_count}个 vs 净流出{outflow_count}个板块",
+        "sentiment": "neutral" if inflow_count == outflow_count else ("positive" if inflow_count > outflow_count else "negative"),
+    })
+
+    events.append({
+        "time": "14:55",
+        "timeMinutes": 355,
+        "sector": "市场",
+        "title": "尾盘资金动向",
+        "description": f"全天合计净流入{total_net:.1f}亿" if total_net > 0 else f"全天合计净流出{abs(total_net):.1f}亿",
+        "sentiment": "positive" if total_net > 0 else "negative",
+    })
+
+    return events
+
+
+def generate_dynamic_ticker_items(sectors_info: list[dict]) -> list[dict]:
+    sorted_by_abs = sorted(sectors_info, key=lambda x: abs(x.get("net", 0)), reverse=True)
+    items = []
+
+    items.append({"time": "09:30", "text": "A股开盘，板块资金流向实时更新"})
+
+    for s in sorted_by_abs[:5]:
+        net = s.get("net", 0)
+        if net > 0:
+            items.append({"time": "10:00", "text": f"{s['name']}资金净流入{net:.1f}亿，主力持续加仓"})
+        else:
+            items.append({"time": "10:30", "text": f"{s['name']}资金净流出{abs(net):.1f}亿，资金离场观望"})
+
+    for s in sorted_by_abs[5:10]:
+        net = s.get("net", 0)
+        if net > 0:
+            items.append({"time": "11:00", "text": f"{s['name']}板块资金活跃，净流入{net:.1f}亿"})
+        else:
+            items.append({"time": "13:30", "text": f"{s['name']}板块承压，资金净流出{abs(net):.1f}亿"})
+
+    total_net = sum(s.get("net", 0) for s in sectors_info)
+    if total_net > 0:
+        items.append({"time": "14:30", "text": f"市场整体资金净流入{total_net:.1f}亿，情绪偏多"})
+    else:
+        items.append({"time": "14:30", "text": f"市场整体资金净流出{abs(total_net):.1f}亿，情绪偏空"})
+
+    items.append({"time": "14:55", "text": "尾盘资金加速流动，关注主力动向"})
+
+    return items
 
 
 def render_video(
@@ -15,30 +132,24 @@ def render_video(
     output_path: str,
     fps: int = FPS,
     sector_type: str = "industry",
+    events: list[dict] = None,
+    timeline_events: list[dict] = None,
+    ticker_items: list[dict] = None,
+    format: str = "mobile",
 ) -> str:
-    """Render Bloomberg-style video using Remotion.
-
-    Args:
-        sectors_info: list of dicts with keys 'name', 'net'
-        date_str: date string in 'YYYY-MM-DD' format
-        output_path: absolute path for output mp4
-        fps: frames per second (default 60). Only affects smoothness,
-             curve animation speed is controlled by TOTAL_FRAMES.
-        sector_type: "industry" or "concept"
-
-    Returns:
-        output_path on success
-
-    Raises:
-        RuntimeError if render fails
-    """
-    from datetime import datetime
     dt = datetime.strptime(date_str, "%Y-%m-%d")
     display_date = dt.strftime("%m-%d")
 
     type_label = "行业" if sector_type == "industry" else "概念"
 
-    props = json.dumps({
+    if format == "tv":
+        comp_id = "BloombergVideoTV"
+        w, h = 1920, 1080
+    else:
+        comp_id = "BloombergVideo"
+        w, h = 1080, 1920
+
+    props_dict = {
         "dateStr": date_str,
         "displayDate": display_date,
         "totalFrames": TOTAL_FRAMES,
@@ -52,7 +163,15 @@ def render_video(
             }
             for s in sectors_info
         ],
-    })
+        "timelineEvents": timeline_events if timeline_events else generate_dynamic_timeline_events(sectors_info),
+        "tickerItems": ticker_items if ticker_items else generate_dynamic_ticker_items(sectors_info),
+        "events": events if events else [],
+        "format": format,
+        "width": w,
+        "height": h,
+    }
+
+    props = json.dumps(props_dict)
 
     entry = str(RENDERER_DIR / "src" / "index.ts")
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
@@ -60,7 +179,7 @@ def render_video(
     cmd = [
         "npx", "remotion", "render",
         entry,
-        "BloombergVideo",
+        comp_id,
         output_path,
         "--props", props,
         "--overwrite",
@@ -68,7 +187,7 @@ def render_video(
         "--frames", f"0-{TOTAL_FRAMES - 1}",
     ]
 
-    print(f"[remotion] rendering {len(sectors_info)} sectors → {output_path}")
+    print(f"[remotion] rendering {len(sectors_info)} sectors → {output_path} ({format})")
     print(f"[remotion] {TOTAL_FRAMES} frames @ {fps}fps = {TOTAL_FRAMES / fps:.1f}s")
 
     result = subprocess.run(
@@ -92,15 +211,18 @@ def render_video(
 
 
 if __name__ == "__main__":
-    # Quick test with fake data
     test_sectors = [
-        {"name": "机器人", "net": 42.5, "color": "#00F0FF"},
-        {"name": "AI应用", "net": 28.3, "color": "#FFB347"},
-        {"name": "半导体", "net": 16.2, "color": "#7AA2FF"},
-        {"name": "CPO", "net": 12.1, "color": "#00FFA8"},
-        {"name": "军工", "net": -8.5, "color": "#FF6B8A"},
-        {"name": "白酒", "net": -18.2, "color": "#FFD700"},
+        {"name": "半导体", "net": 225.5, "color": "#00BFFF"},
+        {"name": "AI算力", "net": 128.3, "color": "#00FFAA"},
+        {"name": "机器人", "net": 86.2, "color": "#00FFCC"},
+        {"name": "证券", "net": 46.4, "color": "#FFC107"},
+        {"name": "消费电子", "net": 44.1, "color": "#4caf50"},
+        {"name": "IT服务", "net": -45.9, "color": "#f87171"},
+        {"name": "汽车零部件", "net": -43.4, "color": "#FF6B8A"},
+        {"name": "军工", "net": -28.5, "color": "#ff6b9d"},
+        {"name": "光伏", "net": -22.1, "color": "#81c784"},
+        {"name": "白酒", "net": -18.2, "color": "#ff9800"},
     ]
-    out = "E:/dingchuan/a-share-flow-video/output/test_concept.mp4"
-    render_video(test_sectors, "2026-05-11", out, sector_type="concept")
+    out = "/tmp/test_industry.mp4"
+    render_video(test_sectors, "2026-05-11", out, sector_type="industry")
     print(f"Test video: {out}")

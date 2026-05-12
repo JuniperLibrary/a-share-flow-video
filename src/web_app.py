@@ -19,9 +19,11 @@ _fetch_executor = ThreadPoolExecutor(max_workers=2)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from config import PROJECT_ROOT, SESSION_CONFIGS, AI_API_KEY, AI_BASE_URL, AI_MODEL
 from data_fetcher import fetch_industry_top_bottom, fetch_concept_top_bottom, fetch_primary_data, fetch_historical_sectors, fetch_comparison_data, save_daily_data
+from event_analyzer import analyze_all_content, get_fallback_events
 from video_generator import generate_video
 from copy_generator import generate_copywriting, generate_copywriting_ai
 from scheduler import scheduler
+from remotion_renderer import TOTAL_FRAMES
 
 app = FastAPI(title="A股情绪流动可视化")
 templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
@@ -304,6 +306,7 @@ async def api_generate(body: dict = Body(...)):
     date_str = body.get("date", datetime.now().strftime('%Y-%m-%d'))
     use_ai = body.get("copy_mode") == "ai"
     sector_type = body.get("sector_type", "industry")
+    fmt = body.get("format", "mobile")
 
     async def stream():
         def emit(tp, text):
@@ -322,6 +325,31 @@ async def api_generate(body: dict = Body(...)):
             yield emit("log", f"✅ 已加载 {len(sectors)} 个{type_label}板块")
             yield emit("progress", f"已加载 {len(sectors)} 个{type_label}板块")
 
+            industry_csv = os.path.join(DATA_DIR, date_str, 'sectors_industry.csv')
+            concept_csv = os.path.join(DATA_DIR, date_str, 'sectors_concept.csv')
+
+            # 根据视频类型分别读取对应数据
+            if sector_type == "industry":
+                industry_sectors = sectors  # 当前视频的行业板块数据
+                concept_sectors = pd.read_csv(concept_csv).to_dict('records') if os.path.isfile(concept_csv) else []
+                yield emit("log", f"🔍 分析行业事件（行业 {len(industry_sectors)} + 概念参考 {len(concept_sectors)}）...")
+            else:
+                concept_sectors = sectors  # 当前视频的概念板块数据
+                industry_sectors = pd.read_csv(industry_csv).to_dict('records') if os.path.isfile(industry_csv) else []
+                yield emit("log", f"🔍 分析概念事件（概念 {len(concept_sectors)} + 行业参考 {len(industry_sectors)}）...")
+
+            if industry_sectors or concept_sectors:
+                events, timeline, ticker = analyze_all_content(  # type: ignore[arg-type]
+                    industry_sectors, concept_sectors, date_str)
+                if events:
+                    yield emit("log", f"✅ 大模型生成 {len(events)} 个市场事件")
+                else:
+                    yield emit("log", f"⚠️ 大模型分析失败，使用默认事件")
+                    events = get_fallback_events(TOTAL_FRAMES)
+            else:
+                events = get_fallback_events(TOTAL_FRAMES)
+                yield emit("log", f"⚠️ 无行业+概念数据，使用默认事件")
+
             vcfg = dict(DEFAULT_VIDEO_CONFIG)
             incoming = body.get("video_config")
             if incoming and isinstance(incoming, dict):
@@ -331,11 +359,12 @@ async def api_generate(body: dict = Body(...)):
                         vcfg[k] = int(v)
             else:
                 vcfg = load_video_config()
-            yield emit("log", f"🎬 视频参数: {vcfg['fps']}fps · 900 帧（1x 线性速度） · {vcfg['width']}×{vcfg['height']}")
+            fmt_label = "App (9:16)" if fmt == "mobile" else "TV (16:9)"
+            yield emit("log", f"🎬 视频参数: {vcfg['fps']}fps · 900 帧（1x 线性速度） · {fmt_label}")
 
-            yield emit("log", f"▶️ 开始生成 {date_str} {type_label}全天视频...")
+            yield emit("log", f"▶️ 开始生成 {date_str} {type_label}全天视频 ({fmt_label})...")
             yield emit("progress", "生成视频...")
-            generate_video(sectors, date_str, fps=vcfg['fps'], sector_type=sector_type)
+            generate_video(sectors, date_str, fps=vcfg['fps'], sector_type=sector_type, events=events, format=fmt)
             yield emit("log", f"✅ {type_label}全天视频生成完成")
 
             fn = generate_copywriting_ai if use_ai else generate_copywriting

@@ -8,8 +8,10 @@ from data_fetcher import (
     fetch_industry_top_bottom,
     fetch_concept_top_bottom,
     fetch_historical_sectors,
+    fetch_all_sectors,
     save_daily_data,
 )
+from event_analyzer import analyze_all_content, get_fallback_events
 from video_generator import generate_video
 from copy_generator import generate_copywriting, generate_copywriting_ai
 
@@ -53,10 +55,21 @@ def get_valid_sessions(date_str):
         return ['full']
 
 
-def _generate_all(sectors_info, date_str, date_dir, use_ai=False, sector_type="industry"):
+def _generate_all(sectors_info, date_str, date_dir, use_ai=False, sector_type="industry", format="mobile", content=None):
     os.makedirs(date_dir, exist_ok=True)
-    generate_video(sectors_info, date_str, sector_type=sector_type)
-    print(f"视频已保存: output/{date_str}/全天.mp4")
+
+    if content is None:
+        content = analyze_and_get_all_content(date_str, sector_type)
+
+    events, timeline, ticker = content
+
+    generate_video(
+        sectors_info, date_str, sector_type=sector_type,
+        events=events, timeline_events=timeline, ticker_items=ticker,
+        format=format,
+    )
+    format_label = "移动端" if format == "mobile" else "TV端"
+    print(f"视频已保存: output/{date_str}/全天{format_label}.mp4")
 
     copy_text = generate_copywriting_ai(sectors_info, date_str, 'full') if use_ai else generate_copywriting(sectors_info, date_str, 'full')
     suffix = '_ai' if use_ai else ''
@@ -68,6 +81,21 @@ def _generate_all(sectors_info, date_str, date_dir, use_ai=False, sector_type="i
     type_suffix = "" if sector_type == "industry" else f"_{sector_type}"
     df.to_csv(os.path.join(date_dir, f'data{type_suffix}_全天.csv'), index=False, encoding='utf-8-sig')
     print(f"数据已保存: data{type_suffix}_全天.csv")
+
+
+def analyze_and_get_all_content(date_str, sector_type="industry"):
+    from remotion_renderer import TOTAL_FRAMES
+    print("  [事件分析] 正在分析市场事件...")
+    industry_sectors, concept_sectors = fetch_all_sectors(sector_type)
+    if not industry_sectors and not concept_sectors:
+        print("  [事件分析] 无板块数据，使用默认事件")
+        return get_fallback_events(TOTAL_FRAMES), [], []
+    events, timeline, ticker = analyze_all_content(industry_sectors, concept_sectors, date_str)
+    if not events and not timeline and not ticker:
+        print("  [事件分析] 大模型分析失败，使用默认事件")
+        return get_fallback_events(TOTAL_FRAMES), [], []
+    print(f"  [事件分析] 获得 {len(events)}个事件 + {len(timeline)}条时间线 + {len(ticker)}条资讯")
+    return events, timeline, ticker
 
 
 def process_date(date_str, use_ai=False, sector_type="industry"):
@@ -98,7 +126,9 @@ def process_date(date_str, use_ai=False, sector_type="industry"):
         sectors_info = pd.read_csv(sectors_file).to_dict('records')
         print(f"已加载 {len(sectors_info)} 个{type_label}板块")
         print_sectors_table(sectors_info)
-        _generate_all(sectors_info, date_str, date_dir, use_ai, sector_type)
+        content = analyze_and_get_all_content(date_str, sector_type)
+        _generate_all(sectors_info, date_str, date_dir, use_ai, sector_type, "mobile", content)
+        _generate_all(sectors_info, date_str, date_dir, use_ai, sector_type, "tv", content)
         return True
 
     if date_str == today:
@@ -115,7 +145,9 @@ def process_date(date_str, use_ai=False, sector_type="industry"):
         outflow_count = len(sectors_info) - inflow_count
         print(f"净流入 {inflow_count} 个 + 净流出 {outflow_count} 个 = {len(sectors_info)} 个{type_label}板块")
         print_sectors_table(sectors_info)
-        _generate_all(sectors_info, date_str, date_dir, use_ai, sector_type)
+        content = analyze_and_get_all_content(date_str, sector_type)
+        _generate_all(sectors_info, date_str, date_dir, use_ai, sector_type, "mobile", content)
+        _generate_all(sectors_info, date_str, date_dir, use_ai, sector_type, "tv", content)
         return True
 
     print(f"尝试获取 {date_str} 历史{type_label}数据...")
@@ -130,7 +162,9 @@ def process_date(date_str, use_ai=False, sector_type="industry"):
     outflow_count = len(sectors_info) - inflow_count
     print(f"净流入 {inflow_count} 个 + 净流出 {outflow_count} 个 = {len(sectors_info)} 个{type_label}板块")
     print_sectors_table(sectors_info)
-    _generate_all(sectors_info, date_str, date_dir, use_ai, sector_type)
+    content = analyze_and_get_all_content(date_str, sector_type)
+    _generate_all(sectors_info, date_str, date_dir, use_ai, sector_type, "mobile", content)
+    _generate_all(sectors_info, date_str, date_dir, use_ai, sector_type, "tv", content)
     return True
 
 

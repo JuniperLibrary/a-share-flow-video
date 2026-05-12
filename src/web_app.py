@@ -13,12 +13,12 @@ from fastapi.templating import Jinja2Templates
 import uvicorn
 import pandas as pd
 
-# Thread pool for running synchronous data-fetching (Playwright) off the event loop
+# Thread pool for running synchronous data-fetching off the event loop
 _fetch_executor = ThreadPoolExecutor(max_workers=2)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from config import PROJECT_ROOT, SESSION_CONFIGS, AI_API_KEY, AI_BASE_URL, AI_MODEL
-from data_fetcher import fetch_industry_top_bottom, fetch_concept_top_bottom, fetch_primary_data, fetch_historical_sectors, fetch_comparison_data, save_daily_data
+from config import PROJECT_ROOT, SESSION_CONFIGS, AI_API_KEY, AI_BASE_URL, AI_MODEL, reload_ai_config
+from data_fetcher import fetch_industry_top_bottom, fetch_concept_top_bottom, fetch_primary_data, fetch_historical_sectors, save_daily_data, fetch_all_sectors
 from event_analyzer import analyze_all_content, get_fallback_events
 from video_generator import generate_video
 from copy_generator import generate_copywriting, generate_copywriting_ai
@@ -30,50 +30,19 @@ templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "t
 
 OUTPUT_DIR = os.path.join(PROJECT_ROOT, 'output')
 DATA_DIR = os.path.join(PROJECT_ROOT, 'data')
-VIDEO_CONFIG_PATH = os.path.join(PROJECT_ROOT, 'web_config.json')
-
-# 默认视频参数
-DEFAULT_VIDEO_CONFIG = {
-    "fps": 60,
-    "width": 2160,
-    "height": 3840,
-}
-
-
-def load_video_config():
-    """读取视频配置，缺失字段使用默认值"""
-    config = dict(DEFAULT_VIDEO_CONFIG)
-    if os.path.isfile(VIDEO_CONFIG_PATH):
-        try:
-            with open(VIDEO_CONFIG_PATH, 'r') as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                for k in DEFAULT_VIDEO_CONFIG:
-                    v = data.get(k)
-                    if v is not None and isinstance(v, (int, float)):
-                        config[k] = int(v)
-        except Exception:
-            pass
-    return config
-
-
-def save_video_config(**kwargs):
-    """合并保存视频配置"""
-    current = load_video_config()
-    for k in DEFAULT_VIDEO_CONFIG:
-        v = kwargs.get(k)
-        if v is not None:
-            current[k] = int(v)
-    with open(VIDEO_CONFIG_PATH, 'w') as f:
-        json.dump(current, f, indent=2, ensure_ascii=False)
-    return current
-
 
 def get_dates():
     seen = set()
     if os.path.exists(DATA_DIR):
         for d in os.listdir(DATA_DIR):
-            if os.path.isfile(os.path.join(DATA_DIR, d, 'sectors.csv')):
+            dd = os.path.join(DATA_DIR, d)
+            if not os.path.isdir(dd):
+                continue
+            has_data = any(
+                os.path.isfile(os.path.join(dd, f))
+                for f in ['sectors_industry.csv', 'sectors_concept.csv']
+            )
+            if has_data:
                 seen.add(d)
     if os.path.exists(OUTPUT_DIR):
         for d in os.listdir(OUTPUT_DIR):
@@ -111,20 +80,32 @@ def get_copy(date_str):
 
 
 def read_sectors(date_str):
-    p = os.path.join(DATA_DIR, date_str, 'sectors.csv')
-    if not os.path.isfile(p):
-        return None
-    df = pd.read_csv(p)
-    return df.to_dict(orient='records')
+    """Read all sector data for a date."""
+    results = []
+    for f in ['sectors_industry.csv', 'sectors_concept.csv']:
+        p = os.path.join(DATA_DIR, date_str, f)
+        if os.path.isfile(p) and os.path.getsize(p) > 0:
+            try:
+                df = pd.read_csv(p)
+                if not df.empty:
+                    results.extend(df.to_dict(orient='records'))
+            except Exception:
+                pass
+    return results if results else None
 
 
 def read_sectors_by_type(date_str, sector_type):
     type_suffix = "" if sector_type == "industry" else f"_{sector_type}"
     p = os.path.join(DATA_DIR, date_str, f'sectors{type_suffix}.csv')
-    if not os.path.isfile(p):
+    if not os.path.isfile(p) or os.path.getsize(p) == 0:
         return []
-    df = pd.read_csv(p)
-    return df.to_dict(orient='records')
+    try:
+        df = pd.read_csv(p)
+        if df.empty:
+            return []
+        return df.to_dict(orient='records')
+    except Exception:
+        return []
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -144,11 +125,13 @@ def api_dates():
     for d in get_dates():
         v = get_videos(d)
         c = get_copy(d)
-        s = read_sectors(d)
+        ind = read_sectors_by_type(d, "industry")
+        con = read_sectors_by_type(d, "concept")
+        sector_count = len(ind) + len(con)
         items.append({
             "date": d,
             "videos": sorted(v.keys()),
-            "sector_count": len(s) if s else 0,
+            "sector_count": sector_count,
             "copy_count": len(c['template']),
             "ai_count": len(c['ai']),
         })
@@ -157,37 +140,16 @@ def api_dates():
 
 @app.get("/api/data/{date_str}")
 def api_data(date_str: str):
-    industry_sectors = read_sectors_by_type(date_str, "industry")
-    concept_sectors = read_sectors_by_type(date_str, "concept")
+    industry = read_sectors_by_type(date_str, "industry")
+    concept = read_sectors_by_type(date_str, "concept")
     v = get_videos(date_str)
     c = get_copy(date_str)
     return {
-        "industry": industry_sectors,
-        "concept": concept_sectors,
+        "industry": industry,
+        "concept": concept,
         "videos": v,
         "copy": c
     }
-
-
-@app.get("/api/compare/{date_str}")
-async def api_compare(date_str: str):
-    """对比所有来源的板块资金流向数据"""
-    loop = asyncio.get_event_loop()
-    result = await loop.run_in_executor(_fetch_executor, lambda: fetch_comparison_data(date_str))
-    return JSONResponse(result)
-
-
-@app.post("/api/sectors/update")
-def api_sectors_update(body: dict = Body(...)):
-    """手动修改板块数据后保存"""
-    date_str = body.get("date")
-    sectors = body.get("sectors")
-    if not date_str or not sectors:
-        return JSONResponse({"error": "缺少参数"}, status_code=400)
-    if not isinstance(sectors, list) or len(sectors) == 0:
-        return JSONResponse({"error": "板块数据为空"}, status_code=400)
-    save_daily_data(sectors, date_str)
-    return {"ok": True, "count": len(sectors)}
 
 
 @app.post("/api/fetch")
@@ -202,23 +164,30 @@ async def api_fetch(body: dict = Body(...)):
             log_queue.put({"type": tp, "text": text})
 
         def run_pipeline():
-            """Run the synchronous fetch pipeline in a thread, pushing events to log_queue."""
             try:
                 today = datetime.now().strftime('%Y-%m-%d')
-                cache_path = os.path.join(DATA_DIR, date_str, 'sectors.csv')
+                cache_path_industry = os.path.join(DATA_DIR, date_str, 'sectors.csv')
+                cache_path_concept = os.path.join(DATA_DIR, date_str, 'sectors_concept.csv')
 
-                if os.path.isfile(cache_path) and not force:
-                    df = pd.read_csv(cache_path)
-                    emit("log", f"缓存命中，加载 {date_str} 本地数据")
-                    emit("data", json.dumps({
-                        "sectors": df.to_dict(orient='records'), "source": "cache"
-                    }, ensure_ascii=False))
-                    return
+                if os.path.isfile(cache_path_industry) and os.path.isfile(cache_path_concept) and not force and os.path.getsize(cache_path_industry) > 0 and os.path.getsize(cache_path_concept) > 0:
+                    try:
+                        df_ind = pd.read_csv(cache_path_industry)
+                        df_con = pd.read_csv(cache_path_concept)
+                        if not df_ind.empty and not df_con.empty:
+                            emit("log", f"缓存命中，加载 {date_str} 本地数据")
+                            emit("data", json.dumps({
+                                "industry": df_ind.to_dict(orient='records'),
+                                "concept": df_con.to_dict(orient='records'),
+                                "source": "cache"
+                            }, ensure_ascii=False))
+                            return
+                    except Exception:
+                        pass
 
                 if force:
-                    emit("log", "已跳过缓存，强制从远程拉取...")
+                    emit("log", "已跳过缓存，强制从东方财富远程拉取...")
                 else:
-                    emit("log", "检查本地缓存中...")
+                    emit("log", "检查东方财富本地缓存中...")
 
                 try:
                     datetime.strptime(date_str, '%Y-%m-%d')
@@ -227,13 +196,13 @@ async def api_fetch(body: dict = Body(...)):
                     return
 
                 if date_str == today:
-                    emit("log", "正在获取行业板块数据（同花顺优先）...")
+                    emit("log", "正在获取行业板块数据（东方财富）...")
                     industry_sectors = fetch_industry_top_bottom()
                     inflow_count = sum(1 for s in industry_sectors if s.get("rank_group") == "inflow")
                     outflow_count = len(industry_sectors) - inflow_count
                     emit("log", f"行业板块获取完成：净流入 {inflow_count} + 净流出 {outflow_count} = {len(industry_sectors)} 个")
 
-                    emit("log", "正在获取概念板块数据（同花顺优先）...")
+                    emit("log", "正在获取概念板块数据（东方财富）...")
                     concept_sectors = fetch_concept_top_bottom()
                     inflow_count_c = sum(1 for s in concept_sectors if s.get("rank_group") == "inflow")
                     outflow_count_c = len(concept_sectors) - inflow_count_c
@@ -242,24 +211,18 @@ async def api_fetch(body: dict = Body(...)):
                     if not industry_sectors and not concept_sectors:
                         emit("error", "未获取到任何板块数据，今日可能非交易日（周末/节假日），请确认日期后重试")
                         return
-                    source = "realtime"
                 else:
                     emit("log", f"正在获取 {date_str} 历史行业数据...")
                     industry_sectors = fetch_historical_sectors(date_str, "industry")
-                    inflow_count = sum(1 for s in industry_sectors if s.get("net", 0) >= 0)
-                    outflow_count = len(industry_sectors) - inflow_count
                     emit("log", f"历史行业: {len(industry_sectors)} 个")
 
                     emit("log", f"正在获取 {date_str} 历史概念数据...")
                     concept_sectors = fetch_historical_sectors(date_str, "concept")
-                    inflow_count_c = sum(1 for s in concept_sectors if s.get("net", 0) >= 0)
-                    outflow_count_c = len(concept_sectors) - inflow_count_c
                     emit("log", f"历史概念: {len(concept_sectors)} 个")
 
                     if not industry_sectors and not concept_sectors:
                         emit("error", f"{date_str} 无有效交易数据，该日期可能非交易日")
                         return
-                    source = "historical"
 
                 emit("log", "保存行业数据到本地缓存...")
                 save_daily_data(industry_sectors, date_str, "industry")
@@ -269,7 +232,7 @@ async def api_fetch(body: dict = Body(...)):
                 emit("data", json.dumps({
                     "industry": industry_sectors,
                     "concept": concept_sectors,
-                    "source": source
+                    "source": "eastmoney"
                 }, ensure_ascii=False))
             except Exception as e:
                 emit("error", str(e))
@@ -287,7 +250,6 @@ async def api_fetch(body: dict = Body(...)):
                 yield json.dumps(msg, ensure_ascii=False) + "\n"
             except queue.Empty:
                 if task.done():
-                    # Drain any remaining messages after thread completes
                     while not log_queue.empty():
                         msg = log_queue.get_nowait()
                         if msg["type"] != "__done__":
@@ -295,7 +257,6 @@ async def api_fetch(body: dict = Body(...)):
                     break
                 continue
 
-        # Re-raise any exception from the thread
         await task
 
     return StreamingResponse(stream(), media_type="text/event-stream")
@@ -315,31 +276,25 @@ async def api_generate(body: dict = Body(...)):
         try:
             type_suffix = "" if sector_type == "industry" else f"_{sector_type}"
             cache_path = os.path.join(DATA_DIR, date_str, f'sectors{type_suffix}.csv')
-            if not os.path.isfile(cache_path):
+            if not os.path.isfile(cache_path) or os.path.getsize(cache_path) == 0:
                 type_label = "行业" if sector_type == "industry" else "概念"
                 yield emit("log", f"❌ {date_str} 无{type_label}数据，请先拉取")
                 yield emit("error", f"{date_str} 无{type_label}数据，请先拉取")
                 return
-            sectors = pd.read_csv(cache_path).to_dict('records')
+            try:
+                sectors = pd.read_csv(cache_path).to_dict('records')
+            except Exception:
+                sectors = []
             type_label = "行业" if sector_type == "industry" else "概念"
             yield emit("log", f"✅ 已加载 {len(sectors)} 个{type_label}板块")
             yield emit("progress", f"已加载 {len(sectors)} 个{type_label}板块")
 
-            industry_csv = os.path.join(DATA_DIR, date_str, 'sectors_industry.csv')
-            concept_csv = os.path.join(DATA_DIR, date_str, 'sectors_concept.csv')
-
-            # 根据视频类型分别读取对应数据
-            if sector_type == "industry":
-                industry_sectors = sectors  # 当前视频的行业板块数据
-                concept_sectors = pd.read_csv(concept_csv).to_dict('records') if os.path.isfile(concept_csv) else []
-                yield emit("log", f"🔍 分析行业事件（行业 {len(industry_sectors)} + 概念参考 {len(concept_sectors)}）...")
-            else:
-                concept_sectors = sectors  # 当前视频的概念板块数据
-                industry_sectors = pd.read_csv(industry_csv).to_dict('records') if os.path.isfile(industry_csv) else []
-                yield emit("log", f"🔍 分析概念事件（概念 {len(concept_sectors)} + 行业参考 {len(industry_sectors)}）...")
+            # Load both types for event analysis
+            industry_sectors = read_sectors_by_type(date_str, "industry")
+            concept_sectors = read_sectors_by_type(date_str, "concept")
 
             if industry_sectors or concept_sectors:
-                events, timeline, ticker = analyze_all_content(  # type: ignore[arg-type]
+                events, timeline, ticker = analyze_all_content(
                     industry_sectors, concept_sectors, date_str)
                 if events:
                     yield emit("log", f"✅ 大模型生成 {len(events)} 个市场事件")
@@ -350,21 +305,12 @@ async def api_generate(body: dict = Body(...)):
                 events = get_fallback_events(TOTAL_FRAMES)
                 yield emit("log", f"⚠️ 无行业+概念数据，使用默认事件")
 
-            vcfg = dict(DEFAULT_VIDEO_CONFIG)
-            incoming = body.get("video_config")
-            if incoming and isinstance(incoming, dict):
-                for k in DEFAULT_VIDEO_CONFIG:
-                    v = incoming.get(k)
-                    if v is not None and isinstance(v, (int, float)):
-                        vcfg[k] = int(v)
-            else:
-                vcfg = load_video_config()
             fmt_label = "App (9:16)" if fmt == "mobile" else "TV (16:9)"
-            yield emit("log", f"🎬 视频参数: {vcfg['fps']}fps · 900 帧（1x 线性速度） · {fmt_label}")
+            yield emit("log", f"🎬 开始渲染: {fmt_label}")
 
             yield emit("log", f"▶️ 开始生成 {date_str} {type_label}全天视频 ({fmt_label})...")
             yield emit("progress", "生成视频...")
-            generate_video(sectors, date_str, fps=vcfg['fps'], sector_type=sector_type, events=events, format=fmt)
+            generate_video(sectors, date_str, sector_type=sector_type, events=events, format=fmt)
             yield emit("log", f"✅ {type_label}全天视频生成完成")
 
             fn = generate_copywriting_ai if use_ai else generate_copywriting
@@ -390,13 +336,11 @@ def api_files(date_str: str):
 
 @app.get("/api/config")
 def api_config():
-    vcfg = load_video_config()
     return {
         "has_api_key": bool(AI_API_KEY),
         "api_base": AI_BASE_URL,
         "model": AI_MODEL,
         "sessions": {k: v['title_suffix'] for k, v in SESSION_CONFIGS.items()},
-        "video": vcfg,
     }
 
 
@@ -407,12 +351,7 @@ def api_config_save(body: dict = Body(...)):
         f.write(f"OPENAI_API_KEY={body.get('api_key', '')}\n")
         f.write(f"OPENAI_BASE_URL={body.get('api_base', AI_BASE_URL)}\n")
         f.write(f"AI_MODEL={body.get('model', AI_MODEL)}\n")
-
-    # 保存视频配置
-    video_kw = body.get("video", {})
-    if video_kw and isinstance(video_kw, dict):
-        save_video_config(**video_kw)
-
+    reload_ai_config()
     return {"ok": True}
 
 
@@ -423,13 +362,10 @@ async def api_optimize_copy(body: dict = Body(...)):
     session = body.get("session")
     if not date_str or not session:
         return JSONResponse({"error": "缺少参数 date 或 session"}, status_code=400)
-    cache_path = os.path.join(DATA_DIR, date_str, 'sectors.csv')
-    if not os.path.isfile(cache_path):
+    sectors = read_sectors(date_str)
+    if not sectors:
         return JSONResponse({"error": f"{date_str} 无板块数据"}, status_code=400)
-    if not AI_API_KEY:
-        return JSONResponse({"error": "未配置 AI API Key，请在配置页设置"}, status_code=400)
     try:
-        sectors = pd.read_csv(cache_path).to_dict('records')
         ai_text = generate_copywriting_ai(sectors, date_str, session)
         label = SESSION_CONFIGS[session]['title_suffix']
         with open(os.path.join(DATA_DIR, date_str, f'copy_ai_{label}.txt'), 'w', encoding='utf-8') as f:

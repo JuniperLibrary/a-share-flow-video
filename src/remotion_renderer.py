@@ -9,6 +9,17 @@ RENDERER_DIR = Path(__file__).parent / "renderer"
 FPS = 30
 TOTAL_FRAMES = 900
 
+# Use local Chrome to avoid downloading Chrome Headless Shell (blocked in China)
+CHROME_PATH = None
+for _p in [
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Google", "Chrome", "Application", "chrome.exe"),
+]:
+    if os.path.isfile(_p):
+        CHROME_PATH = _p
+        break
+
 
 def generate_dynamic_timeline_events(sectors_info: list[dict]) -> list[dict]:
     sorted_sectors = sorted(sectors_info, key=lambda x: abs(x.get("net", 0)), reverse=True)
@@ -130,7 +141,6 @@ def render_video(
     sectors_info: list[dict],
     date_str: str,
     output_path: str,
-    fps: int = FPS,
     sector_type: str = "industry",
     events: list[dict] = None,
     timeline_events: list[dict] = None,
@@ -176,19 +186,34 @@ def render_video(
     entry = str(RENDERER_DIR / "src" / "index.ts")
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
-    cmd = [
-        "npx", "remotion", "render",
-        entry,
-        comp_id,
-        output_path,
-        "--props", props,
-        "--overwrite",
-        "--fps", str(fps),
-        "--frames", f"0-{TOTAL_FRAMES - 1}",
-    ]
+    browser_args = ["--browser-executable", CHROME_PATH] if CHROME_PATH else []
+
+    # On Windows, npx may need shell=True or explicit .cmd extension
+    if sys.platform == "win32":
+        cmd = ["npx.cmd", "remotion", "render",
+               entry,
+               comp_id,
+               output_path,
+               "--props", props,
+               "--overwrite",
+               "--fps", str(FPS),
+               "--frames", f"0-{TOTAL_FRAMES - 1}",
+               "--log", "error",
+        ] + browser_args
+    else:
+        cmd = [
+            "npx", "remotion", "render",
+            entry,
+            comp_id,
+            output_path,
+            "--props", props,
+            "--overwrite",
+            "--fps", str(FPS),
+            "--frames", f"0-{TOTAL_FRAMES - 1}",
+        ] + browser_args
 
     print(f"[remotion] rendering {len(sectors_info)} sectors → {output_path} ({format})")
-    print(f"[remotion] {TOTAL_FRAMES} frames @ {fps}fps = {TOTAL_FRAMES / fps:.1f}s")
+    print(f"[remotion] {TOTAL_FRAMES} frames @ {FPS}fps = {TOTAL_FRAMES / FPS:.1f}s")
 
     result = subprocess.run(
         cmd,

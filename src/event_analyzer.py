@@ -8,7 +8,7 @@ import urllib.error
 import re
 from typing import List, Dict, Any, Tuple
 from datetime import datetime
-from config import AI_API_KEY, AI_BASE_URL, AI_MODEL
+import config
 
 _ssl_context = ssl.create_default_context()
 _ssl_context.check_hostname = False
@@ -155,7 +155,7 @@ def analyze_all_content(
     concept_sectors: List[Dict[str, Any]],
     date_str: str
 ) -> Tuple[List[Dict], List[Dict], List[Dict]]:
-    if not AI_API_KEY:
+    if not config.AI_API_KEY:
         print("  [事件分析] 未设置 AI_API_KEY，使用数据驱动生成")
         return _data_driven_generate(industry_sectors, concept_sectors)
 
@@ -243,18 +243,18 @@ def analyze_all_content(
 }}"""
 
     body = json.dumps({
-        "model": AI_MODEL,
+        "model": config.AI_MODEL,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.7,
         "max_tokens": 3000,
     }).encode()
 
     req = urllib.request.Request(
-        f"{AI_BASE_URL}/chat/completions",
+        f"{config.AI_BASE_URL}/chat/completions",
         data=body,
         headers={
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {AI_API_KEY}",
+            "Authorization": f"Bearer {config.AI_API_KEY}",
         },
     )
 

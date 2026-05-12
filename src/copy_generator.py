@@ -2,7 +2,8 @@ import json
 import urllib.request
 import urllib.error
 from datetime import datetime
-from config import SESSION_CONFIGS, AI_API_KEY, AI_BASE_URL, AI_MODEL
+import config
+from config import SESSION_CONFIGS
 
 
 def generate_copywriting(sectors_info, date_str, session):
@@ -74,8 +75,8 @@ def generate_copywriting(sectors_info, date_str, session):
 
 
 def generate_copywriting_ai(sectors_info, date_str, session):
-    config = SESSION_CONFIGS[session]
-    session_label = config['title_suffix']
+    session_config = SESSION_CONFIGS[session]
+    session_label = session_config['title_suffix']
     date_display = datetime.strptime(date_str, '%Y-%m-%d').strftime('%m月%d日')
 
     inflows = [(s['name'], s['net']) for s in sectors_info if s['net'] > 0]
@@ -106,22 +107,22 @@ def generate_copywriting_ai(sectors_info, date_str, session):
 5. 结尾带话题标签：#A股 #{session_label}情绪流
 6. 全文200字左右"""
 
-    if not AI_API_KEY:
+    if not config.AI_API_KEY:
         raise ValueError("AI模式需要设置 OPENAI_API_KEY 环境变量")
 
     body = json.dumps({
-        "model": AI_MODEL,
+        "model": config.AI_MODEL,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.8,
         "max_tokens": 800,
     }).encode()
 
     req = urllib.request.Request(
-        f"{AI_BASE_URL}/chat/completions",
+        f"{config.AI_BASE_URL}/chat/completions",
         data=body,
         headers={
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {AI_API_KEY}",
+            "Authorization": f"Bearer {config.AI_API_KEY}",
         },
     )
 

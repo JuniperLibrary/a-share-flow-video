@@ -29,6 +29,22 @@ AI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
 AI_BASE_URL = os.environ.get('OPENAI_BASE_URL', 'https://api.openai.com/v1').rstrip('/')
 AI_MODEL = os.environ.get('AI_MODEL', 'gpt-4o-mini')
 
+
+def reload_ai_config():
+    """重新从 .env 读取 AI 配置并更新全局变量 + 环境变量，实现热更新"""
+    global AI_API_KEY, AI_BASE_URL, AI_MODEL
+    if env_path.exists():
+        with open(env_path) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#') and '=' in line:
+                    key, val = line.split('=', 1)
+                    os.environ[key] = val
+    AI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
+    AI_BASE_URL = os.environ.get('OPENAI_BASE_URL', 'https://api.openai.com/v1').rstrip('/')
+    AI_MODEL = os.environ.get('AI_MODEL', 'gpt-4o-mini')
+
+
 # 三时段配置（早盘/午盘/全天），控制 x 轴范围、刻度标签和文件命名
 SESSION_CONFIGS = {
     'morning': {

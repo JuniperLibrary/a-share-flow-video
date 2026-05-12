@@ -81,6 +81,7 @@ tr:hover td { background:#f6f3ef; }
 .tag { display:inline-block; padding:1px 6px; border-radius:4px; font-size:11px; margin:1px; }
 .tag-video { background:#f0ece7; color:#7a92a0; border:1px solid #e0dad3; }
 .tag-green { color:#7a9a8a; } .tag-red { color:#c48a8a; }
+.diff-ok { background:#f0f7f4; } .diff-warn { background:#fff5f0; }
 
 /* page panels */
 .page { display:none; }
@@ -136,7 +137,7 @@ tr:hover td { background:#f6f3ef; }
 
   <div class="card">
     <h2>拉取数据</h2>
-    <div class="form-row" style="align-items:center">
+      <div class="form-row" style="align-items:center">
       <div class="form-group">
         <label>日期</label>
         <div style="display:flex;align-items:center;gap:6px">
@@ -144,14 +145,11 @@ tr:hover td { background:#f6f3ef; }
           <button class="btn btn-sm" onclick="document.getElementById('fetchDate').value=new Date().toISOString().slice(0,10);document.getElementById('fetchDate').dispatchEvent(new Event('change'))" title="设为今天">今天</button>
         </div>
       </div>
-      <div class="form-group">
-        <label>来源</label>
-        <input type="text" id="fetchSource" disabled style="width:110px">
-      </div>
       <div class="form-group" style="align-self:center">
         <label>&nbsp;</label>
         <div style="display:flex;align-items:center;gap:10px">
-          <button class="btn btn-primary" onclick="fetchData()">⬇ 拉取</button>
+          <button class="btn btn-primary" onclick="fetchData('eastmoney')">⬇ 东方财富</button>
+          <button class="btn btn-secondary" onclick="fetchData('ths')">⬇ 同花顺</button>
           <label style="display:flex;align-items:center;gap:5px;font-size:13px;color:#8a8580;cursor:pointer;user-select:none">
             <input type="checkbox" id="fetchForce" style="width:auto;accent-color:#8ea4b0;transform:scale(1.1)"> 强制刷新
           </label>
@@ -177,33 +175,11 @@ tr:hover td { background:#f6f3ef; }
     </div>
     <div class="table-wrap" style="margin-top:12px">
       <table>
-        <thead><tr><th>时间</th><th>板块</th><th>主力资金净流入(亿)</th><th>趋势</th><th>来源</th></tr></thead>
-        <tbody id="sectorTable"><tr><td colspan="5" style="text-align:center;color:#8892a4">请先拉取数据</td></tr></tbody>
+        <thead><tr><th>板块</th><th style="color:#4a90d9">东方财富(亿)</th><th style="color:#ff6b35">同花顺(亿)</th><th>差异(亿)</th><th>趋势</th></tr></thead>
+        <tbody id="compareSectorTable"><tr><td colspan="5" style="text-align:center;color:#8892a4">请先拉取数据</td></tr></tbody>
       </table>
     </div>
     <div id="dataInfo" style="margin-top:8px;font-size:12px;color:#8892a4"></div>
-  </div>
-
-  <div class="card" id="compareCard">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-      <h2>数据对比验证</h2>
-      <div style="display:flex;gap:8px;align-items:center">
-        <span id="compareStatus" style="font-size:13px;color:#8892a4"></span>
-        <button class="btn btn-primary" onclick="compareData()">📊 对比所有来源</button>
-      </div>
-    </div>
-    <div id="compareWrap" style="margin-top:12px;display:none">
-      <div class="table-wrap">
-        <table>
-          <thead><tr id="compareHeader"><th>板块</th></tr></thead>
-          <tbody id="compareBody"></tbody>
-        </table>
-      </div>
-      <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
-        <button class="btn btn-primary" onclick="doSaveCompare()">💾 保存修改</button>
-        <span id="compareSaveStatus" style="font-size:13px;color:#8892a4"></span>
-      </div>
-    </div>
   </div>
 
   <div class="card">
@@ -230,6 +206,13 @@ tr:hover td { background:#f6f3ef; }
         </select>
       </div>
       <div class="form-group">
+        <label>数据来源</label>
+        <select id="genSource" style="min-width:100px">
+          <option value="eastmoney">东方财富</option>
+          <option value="ths">同花顺</option>
+        </select>
+      </div>
+      <div class="form-group">
         <label>文案模式</label>
         <select id="genCopyMode" style="min-width:100px">
           <option value="template">模板文案</option>
@@ -246,24 +229,6 @@ tr:hover td { background:#f6f3ef; }
       <div class="form-group">
         <label>&nbsp;</label>
         <button class="btn btn-primary" id="genBtn" onclick="generateVideo()">🚀 生成</button>
-      </div>
-    </div>
-
-    <div style="margin-top:16px;padding-top:16px;border-top:1px solid #ece7e1">
-      <h3 style="font-size:13px;color:#8a8580;margin-bottom:12px;font-weight:500">🎬 视频参数</h3>
-      <div class="form-row">
-        <div class="form-group">
-          <label>帧率 (fps)</label>
-          <input type="number" id="genFps" value="60" min="15" max="60" step="5" style="width:100px" onblur="clampInput(this)">
-        </div>
-        <div class="form-group">
-          <label>分辨率 宽 (px)</label>
-          <input type="number" id="genWidth" value="2160" min="480" max="7680" step="10" style="width:100px" onblur="clampInput(this)">
-        </div>
-        <div class="form-group">
-          <label>分辨率 高 (px)</label>
-          <input type="number" id="genHeight" value="3840" min="640" max="7680" step="10" style="width:100px" onblur="clampInput(this)">
-        </div>
       </div>
     </div>
 
@@ -367,9 +332,12 @@ tr:hover td { background:#f6f3ef; }
 const API = '';
 let _lastDataDate = null;
 let _lastGenDate = null;
-let _currentSectorType = 'industry'; // 当前显示的行业/概念类型
-let _industrySectors = [];
-let _conceptSectors = [];
+let _currentSectorType = 'industry';
+// Store data by source: { eastmoney: { industry: [], concept: [] }, ths: { industry: [], concept: [] } }
+let _sectorData = {
+  eastmoney: { industry: [], concept: [] },
+  ths: { industry: [], concept: [] },
+};
 const sessionLabelToKey = {
   {% for sid, sc in sessions.items() %}
     '{{ sc.title_suffix }}': '{{ sid }}',
@@ -383,7 +351,7 @@ function switchPage(name, el) {
   el.classList.add('active');
   document.getElementById('page-' + name).classList.add('active');
   if (name === 'data') refreshDateList();
-  if (name === 'generate') { refreshGenDateSelect(); loadGenVideoConfig(); }
+  if (name === 'generate') { refreshGenDateSelect(); }
   if (name === 'preview') loadPreview();
   if (name === 'scheduler') loadSchedulerStatus();
 }
@@ -464,9 +432,10 @@ async function optimizeCopy(date, session, btn) {
 }
 
 // ── fetch data ──────────────────────────────────────────────────
-async function fetchData() {
+async function fetchData(source) {
   const date = document.getElementById('fetchDate').value;
   if (!date) { alert('请选择日期'); return; }
+  const srcLabel = source === 'eastmoney' ? '东方财富' : '同花顺';
   const btn = event.target;
   btn.disabled = true;
   const status = document.getElementById('fetchStatus');
@@ -478,7 +447,7 @@ async function fetchData() {
   try {
     const res = await fetch('/api/fetch', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({date, force: document.getElementById('fetchForce').checked})
+      body: JSON.stringify({date, force: document.getElementById('fetchForce').checked, source})
     });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -497,13 +466,10 @@ async function fetchData() {
           logEl.scrollTop = logEl.scrollHeight;
         } else if (msg.type === 'data') {
           const data = JSON.parse(msg.text);
-          document.getElementById('fetchSource').value =
-            data.source === 'cache' ? '本地缓存' :
-            data.source === 'realtime' ? '实时' : '历史';
-          _industrySectors = data.industry || [];
-          _conceptSectors = data.concept || [];
-          renderSectors(_currentSectorType === 'industry' ? _industrySectors : _conceptSectors, document.getElementById('fetchDate').value);
-          status.textContent = `✅ 拉取成功 (行业${_industrySectors.length}个, 概念${_conceptSectors.length}个)`;
+          _sectorData[source].industry = data.industry || [];
+          _sectorData[source].concept = data.concept || [];
+          renderCompareSectors();
+          status.textContent = `✅ ${srcLabel}拉取成功 (行业${_sectorData[source].industry.length}个, 概念${_sectorData[source].concept.length}个)`;
           refreshDateList();
           refreshGenDateSelect();
         } else if (msg.type === 'error') {
@@ -519,173 +485,55 @@ async function fetchData() {
   }
 }
 
-function renderSectors(sectors, date) {
-  const tbody = document.getElementById('sectorTable');
-  if (!sectors || !sectors.length) {
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8892a4">无数据</td></tr>';
+function renderCompareSectors() {
+  const type = _currentSectorType;
+  const emSectors = _sectorData.eastmoney?.[type] || [];
+  const thsSectors = _sectorData.ths?.[type] || [];
+
+  const tbody = document.getElementById('compareSectorTable');
+  if (!emSectors.length && !thsSectors.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#8892a4">请先拉取数据</td></tr>';
     return;
   }
-  tbody.innerHTML = sectors.map(s => `<tr>
-    <td style="color:#8a8580;font-size:12px">${date || '—'}</td>
-    <td><strong>${s.name}</strong></td>
-    <td class="${trendClass(s.net)}">${fmtNet(s.net)}</td>
-    <td class="${trendClass(s.net)}">${trendInfo(s.net)}</td>
-    <td style="color:#8a8580">${fmtSource(s.source)}</td>
-  </tr>`).join('');
 
-  const inflow = sectors.filter(s => parseFloat(s.net) > 0).length;
-  const outflow = sectors.length - inflow;
-  const total = sectors.reduce((a,s) => a + parseFloat(s.net), 0);
-  document.getElementById('sectorStats').textContent =
-    `${sectors.length}个板块  +${inflow}/-${outflow}  合计${fmtNet(total)}`;
-}
+  const emMap = {};
+  emSectors.forEach(s => emMap[s.name] = parseFloat(s.net) || 0);
+  const thsMap = {};
+  thsSectors.forEach(s => thsMap[s.name] = parseFloat(s.net) || 0);
 
-function filterSectors() {
-  const q = document.getElementById('sectorFilter').value;
-  const rows = document.querySelectorAll('#sectorTable tr');
-  rows.forEach(r => {
-    r.style.display = q ? (r.cells[0].textContent.includes(q) ? '' : 'none') : '';
+  const allNames = [...new Set([...Object.keys(emMap), ...Object.keys(thsMap)])];
+  allNames.sort((a, b) => {
+    const absA = Math.abs(emMap[a] || thsMap[a] || 0);
+    const absB = Math.abs(emMap[b] || thsMap[b] || 0);
+    return absB - absA;
   });
+
+  tbody.innerHTML = allNames.map(name => {
+    const emVal = emMap[name];
+    const thsVal = thsMap[name];
+    const hasBoth = emVal !== undefined && thsVal !== undefined;
+    const diff = hasBoth ? (emVal - thsVal) : null;
+    const diffAbs = diff !== null ? Math.abs(diff) : 0;
+    const diffClass = diffAbs > 5 ? 'diff-warn' : 'diff-ok';
+    const trend = emVal !== undefined ? (emVal > 0 ? '↑ 净流入' : '↓ 净流出') : (thsVal > 0 ? '↑ 净流入' : '↓ 净流出');
+    const trendCls = (emVal !== undefined ? emVal : thsVal) > 0 ? 'tag-green' : 'tag-red';
+    const diffStr = diff !== null ? (diff > 0 ? '+' : '') + diff.toFixed(2) : '—';
+
+    return `<tr class="${diffClass}">
+      <td><strong>${name}</strong></td>
+      <td style="color:#4a90d9;font-weight:600">${emVal !== undefined ? fmtNet(emVal) : '<span style="color:#ccc">—</span>'}</td>
+      <td style="color:#ff6b35;font-weight:600">${thsVal !== undefined ? fmtNet(thsVal) : '<span style="color:#ccc">—</span>'}</td>
+      <td style="font-weight:600;color:${diffAbs > 5 ? '#c48a8a' : '#7a9a8a'}">${diffStr}</td>
+      <td class="${trendCls}">${trend}</td>
+    </tr>`;
+  }).join('');
 }
 
 function switchSectorTab(type, btn) {
   _currentSectorType = type;
-  document.querySelectorAll('.tab-bar .tab-btn').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('#page-data .tab-bar .tab-btn').forEach(t => t.classList.remove('active'));
   btn.classList.add('active');
-  const sectors = type === 'industry' ? _industrySectors : _conceptSectors;
-  renderSectors(sectors, document.getElementById('fetchDate').value);
-}
-
-// ── data comparison ──────────────────────────────────────────────
-let _compareData = null;
-let _selectedValues = {};    // {sector_name: net}
-let _saveTimer = null;
-
-async function compareData() {
-  const date = document.getElementById('fetchDate').value;
-  if (!date) { alert('请先选择日期'); return; }
-  const btn = event.target;
-  btn.disabled = true;
-  const st = document.getElementById('compareStatus');
-  st.textContent = '⏳ 正在获取所有来源数据...';
-
-  try {
-    const res = await fetch(`/api/compare/${date}`);
-    const data = await res.json();
-    _compareData = data;
-    _selectedValues = {};
-
-    const sources = Object.keys(data.sources);
-    if (!sources.length) {
-      st.textContent = '❌ 无法获取任何来源的数据';
-      btn.disabled = false;
-      return;
-    }
-
-    // Build header — 仅显示来源列名
-    const header = document.getElementById('compareHeader');
-    let colHtml = '<th>板块</th>';
-    sources.forEach(s => {
-      colHtml += `<th style="font-size:11px">${s}</th>`;
-    });
-    colHtml += '<th style="color:#ffd700">最终值</th>';
-    header.innerHTML = colHtml;
-
-    // Build body — 每个数据旁带"替换"按钮，最右可手动输入
-    const body = document.getElementById('compareBody');
-    body.innerHTML = data.merged.map((m, idx) => {
-      const vals = m.values || {};
-      // 默认选中第一个非空值（优先同花顺）
-      let defVal = '';
-      if (vals['同花顺'] != null) {
-        defVal = vals['同花顺'];
-      } else {
-        for (const s of sources) {
-          if (vals[s] != null) { defVal = vals[s]; break; }
-        }
-      }
-      _selectedValues[m.name] = parseFloat(defVal) || 0;
-      // 差异检查
-      const nums = Object.values(vals).filter(v => v != null && !isNaN(v));
-      const hasIssue = nums.length >= 2 && (Math.max(...nums) - Math.min(...nums)) > 5;
-
-      let row = `<tr${hasIssue ? ' style="background:#fff5f0"' : ''}>`;
-      row += `<td><strong>${m.name}</strong></td>`;
-      sources.forEach((s, si) => {
-        const v = vals[s];
-        if (v != null) {
-          const cls = v > 0 ? 'tag-green' : 'tag-red';
-          row += `<td class="${cls}" style="font-size:13px;white-space:nowrap">${fmtNet(v)} <button class="btn-icon" onclick="replaceValue('${m.name}',${v})" title="替换为此值" style="font-size:10px;padding:1px 5px;margin-left:2px">替换</button></td>`;
-        } else {
-          row += `<td style="font-size:13px;color:#8892a4">—</td>`;
-        }
-      });
-      row += `<td><input type="number" step="0.1" id="cmp-${idx}" value="${parseFloat(defVal) || 0}" style="width:100px;padding:4px 8px;font-size:13px" onchange="onFinalEdit('${m.name}',this)"></td>`;
-      row += '</tr>';
-      return row;
-    }).join('');
-
-    document.getElementById('compareWrap').style.display = 'block';
-    st.textContent = `✅ 对比完成 (${sources.join(', ')})`;
-    document.getElementById('compareSaveStatus').textContent = '';
-  } catch(e) {
-    st.textContent = '❌ ' + e.message;
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-function replaceValue(name, value) {
-  _selectedValues[name] = value;
-  const idx = _compareData.merged.findIndex(m => m.name === name);
-  const input = document.getElementById(`cmp-${idx}`);
-  if (input) input.value = value;
-  autoSaveCompare();
-}
-
-function onFinalEdit(name, input) {
-  const v = parseFloat(input.value);
-  if (!isNaN(v)) {
-    _selectedValues[name] = v;
-    autoSaveCompare();
-  }
-}
-
-function autoSaveCompare() {
-  if (_saveTimer) clearTimeout(_saveTimer);
-  _saveTimer = setTimeout(() => {
-    doSaveCompare();
-  }, 600);
-}
-
-async function doSaveCompare() {
-  const date = document.getElementById('fetchDate').value;
-  const sectors = Object.entries(_selectedValues).map(([name, net]) => ({
-    name,
-    net: Math.round(net * 100) / 100,
-    source: 'manual'
-  }));
-  const st = document.getElementById('compareSaveStatus');
-  st.textContent = '⏳ 保存中...';
-
-  try {
-    const res = await fetch('/api/sectors/update', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({date, sectors})
-    });
-    const data = await res.json();
-    if (data.error) throw new Error(data.error);
-    st.textContent = `✅ 已保存 ${data.count} 个板块`;
-    st.style.color = '#4ade80';
-    // Refresh sector table
-    const sRes = await fetch(`/api/data/${date}`);
-    const sData = await sRes.json();
-    if (sData.sectors) renderSectors(sData.sectors, date);
-    refreshDateList();
-  } catch(e) {
-    st.textContent = '❌ ' + e.message;
-    st.style.color = '#f87171';
-  }
+  renderCompareSectors();
 }
 
 // ── date list ───────────────────────────────────────────────────
@@ -710,13 +558,24 @@ function selectDateItem(el, date) {
   el.classList.add('selected');
   document.getElementById('fetchDate').value = date;
   fetch('/api/data/' + date).then(r => r.json()).then(data => {
-    _industrySectors = data.industry || [];
-    _conceptSectors = data.concept || [];
-    renderSectors(_currentSectorType === 'industry' ? _industrySectors : _conceptSectors, date);
-    if (_industrySectors.length || _conceptSectors.length) {
-      document.getElementById('fetchSource').value = '本地缓存';
-      document.getElementById('fetchStatus').textContent = `📂 已缓存数据 (行业${_industrySectors.length}个, 概念${_conceptSectors.length}个)`;
+    // Load data from all available sources
+    if (data.industry) {
+      if (data.industry.eastmoney) _sectorData.eastmoney.industry = data.industry.eastmoney;
+      if (data.industry.ths) _sectorData.ths.industry = data.industry.ths;
     }
+    if (data.concept) {
+      if (data.concept.eastmoney) _sectorData.eastmoney.concept = data.concept.eastmoney;
+      if (data.concept.ths) _sectorData.ths.concept = data.concept.ths;
+    }
+    renderCompareSectors();
+    // Update source indicator
+    const hasEM = _sectorData.eastmoney.industry.length || _sectorData.eastmoney.concept.length;
+    const hasTHS = _sectorData.ths.industry.length || _sectorData.ths.concept.length;
+    const sources = [];
+    if (hasEM) sources.push('东方财富');
+    if (hasTHS) sources.push('同花顺');
+    document.getElementById('fetchStatus').textContent = `📂 已缓存数据 (${sources.join(' + ')})`;
+    renderCompareSectors();
   });
 }
 
@@ -729,63 +588,14 @@ async function refreshGenDateSelect() {
   if (_lastGenDate && [...sel.options].some(o => o.value === _lastGenDate)) sel.value = _lastGenDate;
 }
 
-// ── video param validation ─────────────────────────────────────
-function clampInput(el) {
-  const min = parseFloat(el.min);
-  const max = parseFloat(el.max);
-  let val = parseFloat(el.value);
-  if (isNaN(val)) el.value = min;
-  else el.value = Math.round(Math.max(min, Math.min(max, val)));
-}
-
-function validateVideoParams() {
-  const fields = [
-    { id:'genFps',     label:'帧率' },
-    { id:'genWidth',   label:'分辨率宽' },
-    { id:'genHeight',  label:'分辨率高' },
-  ];
-  for (const {id, label} of fields) {
-    const el = document.getElementById(id);
-    clampInput(el);
-    const v = parseFloat(el.value);
-    const min = parseFloat(el.min);
-    const max = parseFloat(el.max);
-    if (isNaN(v) || v < min || v > max) {
-      el.style.borderColor = '#d4a0a0';
-      el.focus();
-      alert(`${label} 超出有效范围 (${min}~${max})`);
-      return false;
-    }
-    el.style.borderColor = '';
-  }
-  return true;
-}
-
-async function loadGenVideoConfig() {
-  const res = await fetch('/api/config');
-  const cfg = await res.json();
-  const v = cfg.video || {};
-  for (const [id, key] of [['genFps','fps'],['genWidth','width'],['genHeight','height']]) {
-    if (v[key] != null) document.getElementById(id).value = v[key];
-  }
-}
-
 async function generateVideo() {
   const date = document.getElementById('genDate').value;
   _lastGenDate = date;
   const copyMode = document.getElementById('genCopyMode').value;
   const sectorType = document.getElementById('genSectorType').value;
   const format = document.getElementById('genFormat').value;
+  const source = document.getElementById('genSource') ? document.getElementById('genSource').value : 'eastmoney';
   if (!date) { alert('请选择日期'); return; }
-  if (!validateVideoParams()) return;
-
-  const typeLabel = sectorType === 'industry' ? '行业' : '概念';
-  const formatLabel = format === 'mobile' ? 'App' : 'TV';
-  const videoConfig = {
-    fps: parseInt(document.getElementById('genFps').value) || 60,
-    width: parseInt(document.getElementById('genWidth').value) || 2160,
-    height: parseInt(document.getElementById('genHeight').value) || 3840,
-  };
 
   const btn = document.getElementById('genBtn');
   const status = document.getElementById('status');
@@ -794,7 +604,8 @@ async function generateVideo() {
   const gl = document.getElementById('genLog');
   btn.disabled = true;
   status.className = 'running';
-  st.textContent = `⏳ 正在生成${formatLabel}${typeLabel}视频...`;
+  const srcLabel = source === 'eastmoney' ? '东方财富' : '同花顺';
+  st.textContent = `⏳ 正在生成${srcLabel}${sectorType === 'industry' ? '行业' : '概念'}视频...`;
   pt.textContent = '';
   gl.innerHTML = '';
   gl.style.display = 'none';
@@ -802,7 +613,7 @@ async function generateVideo() {
   try {
     const res = await fetch('/api/generate', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({date, copy_mode: copyMode, sector_type: sectorType, format, video_config: videoConfig})
+      body: JSON.stringify({date, copy_mode: copyMode, sector_type: sectorType, format, source})
     });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -929,7 +740,6 @@ function switchPreviewTab(el, session) {
 async function loadConfig() {
   const res = await fetch('/api/config');
   const cfg = await res.json();
-  const v = cfg.video || {fps:60, width:2160, height:3840};
   document.getElementById('cfgApiKey').placeholder = cfg.has_api_key ? '已设置 (••••••)' : '未设置';
   document.getElementById('cfgBaseUrl').value = cfg.api_base;
   document.getElementById('cfgModel').value = cfg.model;
@@ -937,8 +747,7 @@ async function loadConfig() {
     <div>🤖 AI状态：${cfg.has_api_key ? '✅ 已配置' : '❌ 未配置'}</div>
     <div>🔗 API地址：${cfg.api_base}</div>
     <div>🧠 模型：${cfg.model}</div>
-    <div>📊 行业板块：净流入 TOP10 + 净流出 TOP10</div>
-    <div style="margin-top:10px;border-top:1px solid #ece7e1;padding-top:10px">🎬 视频参数：${v.fps}fps · 900 帧（1x 线性速度） · ${v.width}×${v.height}</div>`;
+    <div>📊 行业板块：净流入 TOP10 + 净流出 TOP10</div>`;
 }
 
 async function saveConfig() {
@@ -1013,7 +822,6 @@ async function runSchedulerNow() {
 
 // ── init ────────────────────────────────────────────────────────
 document.getElementById('fetchDate').value = new Date().toISOString().slice(0,10);
-document.getElementById('fetchSource').value = '—';
 
 // init date list
 refreshDateList().then(() => {
@@ -1022,7 +830,6 @@ refreshDateList().then(() => {
   if (first) selectDateItem(first, first.getAttribute('onclick') ? null : null);
 });
 refreshGenDateSelect();
-loadGenVideoConfig();
 loadConfig();
 loadSchedulerStatus();
 

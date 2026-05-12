@@ -26,23 +26,6 @@ class DailyScheduler:
         self.last_status = None
         self._is_running = False
 
-    @staticmethod
-    def _load_video_config():
-        config_path = os.path.join(PROJECT_ROOT, 'web_config.json')
-        defaults = {"fps": 60, "width": 2160, "height": 3840}
-        if os.path.isfile(config_path):
-            try:
-                with open(config_path, 'r') as f:
-                    data = json.load(f)
-                if isinstance(data, dict):
-                    for k in defaults:
-                        v = data.get(k)
-                        if v is not None and isinstance(v, (int, float)):
-                            defaults[k] = int(v)
-            except Exception:
-                pass
-        return defaults
-
     @property
     def enabled(self):
         return self._enabled
@@ -108,11 +91,8 @@ class DailyScheduler:
             save_daily_data(sectors, today_str)
             logger.info("Scheduler: %d sectors fetched", len(sectors))
 
-            # 读取视频配置（帧率/时长等）
-            vcfg = self._load_video_config()
-
             # 生成全天视频 + 文案
-            generate_video(sectors, today_str, fps=vcfg['fps'])
+            generate_video(sectors, today_str)
             label = '全天'
             tpl = generate_copywriting(sectors, today_str, 'full')
             with open(os.path.join(data_dir, f'copy_{label}.txt'), 'w', encoding='utf-8') as f:

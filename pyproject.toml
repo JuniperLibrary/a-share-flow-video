@@ -5,7 +5,6 @@ description = "A股资金流向视频生成器"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "akshare>=1.18.60",
     "fastapi>=0.136.1",
     "jinja2>=3.1.6",
     "numpy>=2.4.4",

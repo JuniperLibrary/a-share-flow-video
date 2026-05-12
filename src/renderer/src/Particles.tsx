@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 
 interface ParticlesProps {
   frame: number;
+  width?: number;
+  height?: number;
 }
 
 interface Particle {
@@ -13,7 +15,6 @@ interface Particle {
   delay: number;
 }
 
-/* ── 种子随机数生成器 ── */
 function createRNG(seed: number) {
   let s = seed | 0;
   return () => {
@@ -22,18 +23,17 @@ function createRNG(seed: number) {
   };
 }
 
-/* ── 生成确定性的粒子群 ── */
-function generateParticles(count: number): Particle[] {
+function generateParticles(count: number, width: number, height: number): Particle[] {
   const rng = createRNG(420);
   const particles: Particle[] = [];
   for (let i = 0; i < count; i++) {
     particles.push({
-      x: rng() * 1080,
-      startY: rng() * 1920,
-      size: rng() * 2 + 0.5,
-      speed: rng() * 0.3 + 0.08,
-      opacity: rng() * 0.4 + 0.05,
-      delay: rng() * 300,
+      x: rng() * width,
+      startY: rng() * height,
+      size: rng() * 1.2 + 0.3,
+      speed: rng() * 0.2 + 0.05,
+      opacity: rng() * 0.15 + 0.02,
+      delay: rng() * 400,
     });
   }
   return particles;
@@ -42,13 +42,13 @@ function generateParticles(count: number): Particle[] {
 const PARTICLE_COUNT = 80;
 const CYCLE_FRAMES = 600;
 
-export const Particles: React.FC<ParticlesProps> = ({ frame }) => {
-  const particles = useMemo(() => generateParticles(PARTICLE_COUNT), []);
+export const Particles: React.FC<ParticlesProps> = ({ frame, width = 1080, height = 1920 }) => {
+  const particles = useMemo(() => generateParticles(PARTICLE_COUNT, width, height), [width, height]);
 
   return (
     <svg
-      width={1080}
-      height={1920}
+      width={width}
+      height={height}
       style={{
         position: 'absolute',
         top: 0,
@@ -58,10 +58,9 @@ export const Particles: React.FC<ParticlesProps> = ({ frame }) => {
       }}
     >
       {particles.map((p, i) => {
-        // 循环滚动：从 startY 向上移动，到底部后回到顶部
         const offset = (frame + p.delay) % CYCLE_FRAMES;
         const progress = offset / CYCLE_FRAMES;
-        const y = (p.startY + progress * 1920) % 1920;
+        const y = (p.startY + progress * height) % height;
 
         return (
           <circle

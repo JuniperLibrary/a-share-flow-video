@@ -5,43 +5,46 @@ interface RankingPanelProps {
   sectors: SectorData[];
   frame: number;
   totalFrames: number;
+  highlightId?: string;
+  width?: number;
+  height?: number;
+  format?: 'mobile' | 'tv';
 }
-
-const PANEL = {
-  left: 655,
-  top: 220,
-  width: 280,
-};
 
 const RankingGroup: React.FC<{
   title: string;
   sectors: SectorData[];
   isPositive: boolean;
   visibleCount: number;
-}> = ({ title, sectors, isPositive, visibleCount }) => {
-  const color = isPositive ? '#f87171' : '#4ade80';
+  highlightId?: string;
+  frame: number;
+  scale: number;
+}> = ({ title, sectors, isPositive, visibleCount, highlightId, frame, scale }) => {
+  const color = isPositive ? '#4ade80' : '#f87171';
   const arrow = isPositive ? '↑' : '↓';
+  const displaySectors = sectors.slice(0, 10);
 
   return (
-    <div style={{ marginBottom: 20 }}>
+    <div style={{ marginBottom: 20 * scale }}>
       <div
         style={{
-          fontSize: 18,
+          fontSize: 16 * scale,
           color: '#8899aa',
           fontWeight: 600,
           letterSpacing: 1,
-          paddingBottom: 6,
-          marginBottom: 4,
-          borderBottom: `1px solid ${color}44`,
+          paddingBottom: 6 * scale,
+          marginBottom: 4 * scale,
+          borderBottom: `1px solid ${color}33`,
         }}
       >
         {title}
       </div>
 
-      {sectors.map((sector, i) => {
+      {displaySectors.map((sector, i) => {
         const isVisible = i < visibleCount;
-        const opacity = isVisible ? 1 : 0;
-        const transformY = isVisible ? 0 : -15;
+        const opacity = isVisible ? Math.min(1, (frame - i * 5) / 10) : 0;
+        const isHighlighted = sector.name === highlightId;
+        const pulseOpacity = isHighlighted ? Math.min(0.4, (frame % 30) / 30) : 0;
 
         return (
           <div
@@ -49,55 +52,72 @@ const RankingGroup: React.FC<{
             style={{
               display: 'flex',
               alignItems: 'center',
-              padding: '6px 0',
-              opacity,
-              transform: `translateY(${transformY}px)`,
-              transition: 'opacity 0.3s ease, transform 0.3s ease',
-              borderBottom: '1px solid rgba(42,53,80,0.2)',
+              padding: `${5 * scale}px 0`,
+              opacity: Math.max(0, opacity),
+              borderBottom: '1px solid rgba(42,53,80,0.15)',
+              background: isHighlighted ? `linear-gradient(90deg, ${sector.color}18, transparent)` : undefined,
+              position: 'relative',
             }}
           >
-            {/* 排名序号 */}
+            {isHighlighted && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  borderRadius: 4,
+                  background: `radial-gradient(circle at 30% 50%, ${sector.color}${Math.round(pulseOpacity * 50).toString(16).padStart(2, '0')}, transparent 70%)`,
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
+
             <span
               style={{
-                fontSize: 15,
+                fontSize: 14 * scale,
                 fontWeight: 700,
-                color: i < 3 ? '#aabbcc' : '#556677',
-                width: 24,
-                fontVariantNumeric: 'tabular-nums',
+                color: isHighlighted ? sector.color : (i < 3 ? '#aabbcc' : '#556677'),
+                width: 22 * scale,
+                fontVariantNumeric: 'tabular-nums' as const,
+                position: 'relative',
+                zIndex: 1,
               }}
             >
               {i + 1}
             </span>
 
-            {/* 板块名称 */}
             <span
               style={{
-                fontSize: 16,
+                fontSize: 15 * scale,
                 fontWeight: 600,
-                color: '#ccddee',
+                color: isHighlighted ? '#ddeeff' : '#ccddee',
                 flex: 1,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
+                position: 'relative',
+                zIndex: 1,
               }}
             >
               {sector.name}
             </span>
 
-            {/* 数值 */}
             <span
               style={{
-                fontSize: 16,
+                fontSize: 15 * scale,
                 fontWeight: 700,
                 color,
-                fontVariantNumeric: 'tabular-nums',
+                fontVariantNumeric: 'tabular-nums' as const,
                 textShadow: `0 0 8px ${color}44`,
-                minWidth: 76,
+                minWidth: 70 * scale,
                 textAlign: 'right',
+                position: 'relative',
+                zIndex: 1,
               }}
             >
-              {isPositive ? '+' : ''}
-              {sector.net.toFixed(1)}亿 {arrow}
+              {isPositive ? '+' : ''}{sector.net.toFixed(1)}亿 {arrow}
             </span>
           </div>
         );
@@ -106,7 +126,22 @@ const RankingGroup: React.FC<{
   );
 };
 
-export const RankingPanel: React.FC<RankingPanelProps> = ({ sectors, frame, totalFrames }) => {
+export const RankingPanel: React.FC<RankingPanelProps> = ({
+  sectors,
+  frame,
+  totalFrames,
+  highlightId,
+  width = 1080,
+  height = 1920,
+  format = 'mobile',
+}) => {
+  const isTV = format === 'tv';
+  const scale = isTV ? 1.1 : 1.1;
+
+  const panelLeft = isTV ? width * 0.78 : width * 0.70;
+  const panelTop = isTV ? 110 : 180;
+  const panelWidth = isTV ? width * 0.18 : width * 0.28;
+
   const inflowSectors = sectors.filter((s) => s.net >= 0).sort((a, b) => b.net - a.net);
   const outflowSectors = sectors.filter((s) => s.net < 0).sort((a, b) => a.net - b.net);
 
@@ -124,26 +159,25 @@ export const RankingPanel: React.FC<RankingPanelProps> = ({ sectors, frame, tota
     <div
       style={{
         position: 'absolute',
-        left: PANEL.left,
-        top: PANEL.top,
-        width: PANEL.width,
+        left: panelLeft,
+        top: panelTop,
+        width: panelWidth,
         zIndex: 10,
         fontFamily: '"PingFang SC", "Helvetica Neue", sans-serif',
       }}
     >
-      {/* ── 面板标题 ── */}
       <div
         style={{
-          fontSize: 20,
+          fontSize: 18 * scale,
           color: '#8899aa',
           fontWeight: 600,
           letterSpacing: 2,
-          marginBottom: 12,
-          paddingBottom: 6,
+          marginBottom: 12 * scale,
+          paddingBottom: 6 * scale,
           borderBottom: '1px solid #2a3550',
         }}
       >
-        资金排行
+        资金排行榜
       </div>
 
       {inflowSectors.length > 0 && (
@@ -152,6 +186,9 @@ export const RankingPanel: React.FC<RankingPanelProps> = ({ sectors, frame, tota
           sectors={inflowSectors}
           isPositive={true}
           visibleCount={inflowVisible}
+          highlightId={highlightId}
+          frame={frame}
+          scale={scale}
         />
       )}
 
@@ -161,6 +198,9 @@ export const RankingPanel: React.FC<RankingPanelProps> = ({ sectors, frame, tota
           sectors={outflowSectors}
           isPositive={false}
           visibleCount={outflowVisible}
+          highlightId={highlightId}
+          frame={frame}
+          scale={scale}
         />
       )}
     </div>

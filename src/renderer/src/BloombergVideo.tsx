@@ -3,32 +3,106 @@ import { AbsoluteFill, useCurrentFrame, useVideoConfig, getInputProps } from 're
 import { Background } from './Background';
 import { Header } from './Header';
 import { Chart } from './Chart';
+import { Timeline } from './Timeline';
 import { RankingPanel } from './RankingPanel';
-import { Events } from './Events';
+import { Ticker } from './Ticker';
 import { Particles } from './Particles';
-import type { BloombergVideoProps } from './types';
+import type { BloombergVideoProps, TimelineEvent, TickerItem, SectorData } from './types';
 
 export const BloombergVideo: React.FC = () => {
   const frame = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
+  const { durationInFrames, width, height } = useVideoConfig();
   const inputProps = (getInputProps() ?? {}) as unknown as BloombergVideoProps;
 
   const dateStr = inputProps.dateStr || '2026-05-11';
   const displayDate = inputProps.displayDate || '05-11';
-  const typeLabel = inputProps.typeLabel || '行业';
+  const typeLabel = inputProps.typeLabel || '行业板块';
   const sectors = inputProps.sectors || [];
   const totalFrames = inputProps.totalFrames || durationInFrames;
+  const events = inputProps.events;
+  const timelineEvents = inputProps.timelineEvents || [];
+  const tickerItems = inputProps.tickerItems || [];
+  const format = inputProps.format || 'mobile';
+  const isTV = format === 'tv';
+
+  const mainLineId = React.useMemo(() => {
+    if (sectors.length === 0) return null;
+    let maxAbs = 0;
+    let main = sectors[0].name;
+    for (const s of sectors) {
+      if (Math.abs(s.net) > maxAbs) {
+        maxAbs = Math.abs(s.net);
+        main = s.name;
+      }
+    }
+    return main;
+  }, [sectors]);
+
+  const sentiment = React.useMemo(() => {
+    if (sectors.length === 0) return 'neutral' as const;
+    const negativeRatio = sectors.filter(s => s.net < 0).length / sectors.length;
+    if (negativeRatio > 0.65) return 'bearish' as const;
+    if (negativeRatio < 0.35) return 'bullish' as const;
+    return 'neutral' as const;
+  }, [sectors]);
+
+  const progress = frame / totalFrames;
+  const activeEventSector = React.useMemo(() => {
+    if (!events || events.length === 0) return null;
+    const eventFrame = Math.round(progress * 100);
+    for (const ev of events) {
+      if (Math.abs(ev.frame - eventFrame) < 5) {
+        return ev.sector || null;
+      }
+    }
+    return null;
+  }, [events, progress]);
 
   return (
     <AbsoluteFill>
-      <div style={{ transform: 'scale(2)', transformOrigin: 'top left', width: 1080, height: 1920 }}>
-        <Background frame={frame} totalFrames={totalFrames} />
-        <Header displayDate={displayDate} typeLabel={typeLabel} />
-        <Particles frame={frame} />
-        <Chart sectors={sectors} frame={frame} totalFrames={totalFrames} />
-        <RankingPanel sectors={sectors} frame={frame} totalFrames={totalFrames} />
-        <Events sectors={sectors} frame={frame} totalFrames={totalFrames} />
-      </div>
+      <Background frame={frame} totalFrames={totalFrames} sentiment={sentiment} width={width} height={height} format={format} />
+      <Header displayDate={displayDate} typeLabel={typeLabel} frame={frame} totalFrames={totalFrames} sentiment={sentiment} width={width} height={height} format={format} />
+      <Particles frame={frame} width={width} height={height} />
+
+      <Chart
+        sectors={sectors}
+        mainLineId={mainLineId}
+        frame={frame}
+        totalFrames={totalFrames}
+        activeEventSector={activeEventSector}
+        width={width}
+        height={height}
+        format={format}
+        sentiment={sentiment}
+      />
+
+      <Timeline
+        timelineEvents={timelineEvents}
+        frame={frame}
+        totalFrames={totalFrames}
+        width={width}
+        height={height}
+        format={format}
+      />
+
+      <RankingPanel
+        sectors={sectors}
+        frame={frame}
+        totalFrames={totalFrames}
+        highlightId={mainLineId || undefined}
+        width={width}
+        height={height}
+        format={format}
+      />
+
+      <Ticker
+        tickerItems={tickerItems}
+        frame={frame}
+        totalFrames={totalFrames}
+        width={width}
+        height={height}
+        format={format}
+      />
     </AbsoluteFill>
   );
 };

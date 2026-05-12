@@ -1,33 +1,30 @@
 import React, { useMemo } from 'react';
-import type { SectorData } from './types';
+import type { SectorData, MarketEvent as MarketEventType } from './types';
 
 interface EventsProps {
   sectors: SectorData[];
   frame: number;
   totalFrames: number;
+  events?: MarketEventType[];
+  width?: number;
+  height?: number;
+  format?: 'mobile' | 'tv';
 }
 
-interface MarketEvent {
-  frame: number;
-  text: string;
-  subtext: string;
-}
-
-/* ── 从板块数据生成关键市场事件 ── */
-function generateEvents(
+function generateDefaultEvents(
   sectors: SectorData[],
   totalFrames: number,
-): MarketEvent[] {
-  const events: MarketEvent[] = [];
+): MarketEventType[] {
+  const events: MarketEventType[] = [];
 
-  // 开盘事件
   events.push({
+    event_type: 'market',
     frame: Math.round(totalFrames * 0.02),
     text: 'A股 开盘',
     subtext: '主力资金持续流入',
+    importance: 2,
   });
 
-  // 找出正负最大的板块
   let maxPos = { name: '', net: -Infinity };
   let maxNeg = { name: '', net: Infinity };
   for (const s of sectors) {
@@ -35,29 +32,36 @@ function generateEvents(
     if (s.net < maxNeg.net) maxNeg = { name: s.name, net: s.net };
   }
 
-  // 最强板块事件
   if (maxPos.net > 20) {
     events.push({
+      event_type: 'sentiment',
       frame: Math.round(totalFrames * 0.35),
       text: `${maxPos.name} 持续走强`,
       subtext: `主力资金净流入 ${maxPos.net.toFixed(1)} 亿，资金加速涌入`,
+      importance: 3,
+      sector: maxPos.name,
+      sentiment: 'positive',
     });
   }
 
-  // 最弱板块事件
   if (maxNeg.net < -20) {
     events.push({
+      event_type: 'aberration',
       frame: Math.round(totalFrames * 0.60),
       text: `${maxNeg.name} 承压调整`,
       subtext: `主力净流出 ${Math.abs(maxNeg.net).toFixed(1)} 亿，资金离场观望`,
+      importance: 2,
+      sector: maxNeg.name,
+      sentiment: 'negative',
     });
   }
 
-  // 收盘事件
   events.push({
+    event_type: 'market',
     frame: Math.round(totalFrames * 0.92),
-    text: '收盘',
-    subtext: '今日板块情绪分化明显',
+    text: '今日收盘',
+    subtext: '板块情绪分化明显',
+    importance: 2,
   });
 
   return events;
@@ -67,15 +71,27 @@ export const Events: React.FC<EventsProps> = ({
   sectors,
   frame,
   totalFrames,
+  events: passedEvents,
+  width = 1080,
+  height = 1920,
+  format = 'mobile',
 }) => {
-  const marketEvents = useMemo(
-    () => generateEvents(sectors, totalFrames),
-    [sectors, totalFrames],
-  );
+  const isTV = format === 'tv';
+  const scale = isTV ? 1.1 : 1;
 
-  const FADE_IN = 12;
-  const HOLD = 50;
-  const FADE_OUT = 12;
+  const marketEvents = useMemo(() => {
+    if (passedEvents && passedEvents.length > 0) {
+      return passedEvents.map(ev => ({
+        ...ev,
+        frame: Math.round(totalFrames * (ev.frame / 100)),
+      }));
+    }
+    return generateDefaultEvents(sectors, totalFrames);
+  }, [passedEvents, sectors, totalFrames]);
+
+  const FADE_IN = 10;
+  const HOLD = 80;
+  const FADE_OUT = 10;
 
   const activeEvent = marketEvents.find((ev) => {
     const start = ev.frame;
@@ -87,72 +103,109 @@ export const Events: React.FC<EventsProps> = ({
 
   const localFrame = frame - activeEvent.frame;
   let opacity = 0;
-  let translateY = 20;
+  let translateY = 30;
 
   if (localFrame < FADE_IN) {
     opacity = localFrame / FADE_IN;
-    translateY = 20 - (localFrame / FADE_IN) * 20;
+    translateY = 30 - (localFrame / FADE_IN) * 30;
   } else if (localFrame < FADE_IN + HOLD) {
     opacity = 1;
     translateY = 0;
   } else if (localFrame < FADE_IN + HOLD + FADE_OUT) {
-    const fadeProgress =
-      (localFrame - FADE_IN - HOLD) / FADE_OUT;
+    const fadeProgress = (localFrame - FADE_IN - HOLD) / FADE_OUT;
     opacity = 1 - fadeProgress;
     translateY = 0 - fadeProgress * 10;
   }
+
+  const importance = activeEvent.importance || 2;
+  const accentColors = ['#4a80d0', '#e6a23c', '#f56c6c'];
+  const accentColor = accentColors[Math.min(importance - 1, 2)];
+
+  const bottomPos = isTV ? 20 : 40;
 
   return (
     <div
       style={{
         position: 'absolute',
         left: 50,
-        bottom: 60,
+        bottom: bottomPos,
         zIndex: 20,
         opacity,
         transform: `translateY(${translateY}px)`,
         fontFamily: '"Helvetica Neue", "PingFang SC", sans-serif',
       }}
     >
-      {/* 时间线指示器 */}
       <div
         style={{
-          width: 3,
-          height: 50,
-          background: 'linear-gradient(180deg, #4a80d0, rgba(74,128,208,0))',
           position: 'absolute',
           left: 0,
-          top: -8,
+          top: -4,
+          width: 3,
+          height: 48,
+          background: `linear-gradient(180deg, ${accentColor}, transparent)`,
           borderRadius: 2,
         }}
       />
 
-      {/* 事件容器 */}
+      {activeEvent.importance === 3 && (
+        <div
+          style={{
+            position: 'absolute',
+            left: -6,
+            top: -6,
+            right: -6,
+            bottom: -6,
+            borderRadius: 8,
+            background: `radial-gradient(circle at 30% 50%, ${accentColor}18, transparent 70%)`,
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+
       <div
         style={{
           marginLeft: 16,
-          padding: '10px 18px',
-          background: 'rgba(10,15,26,0.85)',
-          borderLeft: '3px solid #4a80d0',
-          borderRadius: '0 6px 6px 0',
-          backdropFilter: 'blur(8px)',
+          padding: `${12 * scale}px ${20 * scale}px`,
+          background: 'rgba(8, 14, 22, 0.92)',
+          borderLeft: `3px solid ${accentColor}`,
+          borderRadius: '0 8px 8px 0',
+          backdropFilter: 'blur(12px)',
+          border: `1px solid ${accentColor}18`,
         }}
       >
         <div
           style={{
-            fontSize: 26,
+            fontSize: importance === 3 ? 26 * scale : 22 * scale,
             fontWeight: 700,
             color: '#ddeeff',
             letterSpacing: 2,
-            marginBottom: 4,
+            marginBottom: 4 * scale,
           }}
         >
           {activeEvent.text}
         </div>
-        <div style={{ fontSize: 18, color: '#8899aa', fontWeight: 400 }}>
-          {activeEvent.subtext}
-        </div>
+        {activeEvent.subtext && (
+          <div style={{ fontSize: 14 * scale, color: '#8899aa', fontWeight: 400 }}>
+            {activeEvent.subtext}
+          </div>
+        )}
       </div>
+
+      {activeEvent.importance === 3 && (
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: -4,
+            height: 8,
+            background: `linear-gradient(180deg, ${accentColor}11, transparent)`,
+            borderRadius: '50%',
+            filter: 'blur(8px)',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
     </div>
   );
 };

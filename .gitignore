@@ -14,7 +14,14 @@ wheels/
 .venv/
 venv/
 env/
+
+# Generated data & videos
+data/
+output/
+
+# Config (含敏感信息)
 .env
+.env.local
 
 # Node.js (Remotion)
 src/renderer/node_modules/
